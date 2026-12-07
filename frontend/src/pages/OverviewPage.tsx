@@ -21,6 +21,7 @@ import {
   RefreshCw,
   Server,
 } from "lucide-react";
+import { AccessibleChartTable } from "@/components/AccessibleChartTable";
 import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -182,8 +183,10 @@ export function OverviewPage() {
                 followed by{" "}
                 <code className="font-mono">supabase/migrations/0002_rls_and_grants.sql</code>{" "}
                 followed by{" "}
-                <code className="font-mono">supabase/migrations/0003_atomic_campaign_bundle.sql</code>
-                .
+                <code className="font-mono">supabase/migrations/0003_atomic_campaign_bundle.sql</code>,
+                and{" "}
+                <code className="font-mono">supabase/migrations/0004_live_marketing_tracking.sql</code>{" "}
+                (or run <code className="font-mono">supabase/apply_all_migrations.sql</code>).
               </p>
               <Button
                 type="button"
@@ -336,6 +339,7 @@ export function OverviewPage() {
               </div>
 
               {dashboard && dashboard.daily_series.length > 0 ? (
+                <>
                 <div className="h-60 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={dashboard.daily_series}>
@@ -361,6 +365,26 @@ export function OverviewPage() {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
+                <AccessibleChartTable
+                  caption="Daily attributed revenue and ad spend summary"
+                  summaryText={`${dashboard.daily_series.length} day(s) recorded in scope.`}
+                  rows={dashboard.daily_series}
+                  columns={[
+                    { header: "Date", render: (r) => r.date },
+                    {
+                      header: "Spend",
+                      align: "right",
+                      render: (r) => formatInrFromPaise(r.spend_paise),
+                    },
+                    {
+                      header: "Revenue",
+                      align: "right",
+                      render: (r) => formatInrFromPaise(r.attributed_revenue_paise),
+                    },
+                    { header: "Conversions", align: "right", render: (r) => String(r.conversions) },
+                  ]}
+                />
+                </>
               ) : (
                 <div className="flex h-52 flex-col items-center justify-center rounded-md border border-dashed border-[#E5E7EB] bg-[#F8F9FB] px-4 text-center text-xs text-[#737373]">
                   <p>No performance entries recorded yet.</p>
@@ -489,8 +513,8 @@ export function OverviewPage() {
         <div className="grid gap-3 md:grid-cols-3">
           <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] bg-white px-4 py-3 text-xs">
             <span className="inline-flex items-center gap-2 font-medium text-[#171717]">
-              <Server className="h-4 w-4 text-[#525252]" />
-              FastAPI ({health ? `Python ${health.python_version}` : "API"})
+              <Server className="h-4 w-4 text-[#525252]" aria-hidden="true" />
+              FastAPI ({health?.python_version ? `Python ${health.python_version}` : "API"})
             </span>
             {healthLoading ? (
               <StatusBadge tone="neutral">Checking</StatusBadge>
@@ -541,8 +565,20 @@ export function OverviewPage() {
               <Cpu className="h-4 w-4 text-[#525252]" />
               {health ? `${health.ai.provider} (${health.ai.model})` : "AI Engine"}
             </span>
-            <StatusBadge tone={health?.ai.configured ? "warning" : "neutral"}>
-              {health?.ai.configured ? "Configured (unverified)" : "Deterministic fallback"}
+            <StatusBadge
+              tone={
+                health?.ai.mode === "live_verified"
+                  ? "accent"
+                  : health?.ai.configured
+                    ? "warning"
+                    : "neutral"
+              }
+            >
+              {health?.ai.mode === "live_verified"
+                ? "Live verified"
+                : health?.ai.configured
+                  ? "Configured (unverified)"
+                  : "Deterministic fallback"}
             </StatusBadge>
           </div>
         </div>

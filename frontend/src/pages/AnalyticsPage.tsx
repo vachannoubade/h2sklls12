@@ -12,7 +12,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { CheckCircle2, Info, Pencil, Save } from "lucide-react";
+import { CheckCircle2, Cpu, Info, Pencil, Save } from "lucide-react";
+import { AccessibleChartTable } from "@/components/AccessibleChartTable";
+import { LiveTrackingPanel } from "@/components/LiveTrackingPanel";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -21,9 +23,12 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { useBusiness } from "@/features/business/BusinessContext";
 import { formatInrFromPaise, paiseToInrInput, parseInrToPaise } from "@/lib/utils";
 import { ApiRequestError } from "@/services/apiClient";
+import { listProducts } from "@/services/businessApi";
 import {
   createPerformanceEntry,
   fetchAnalyticsDashboard,
+  fetchTrackingFunnelSummary,
+  generateAiRecommendations,
   listCampaigns,
   saveCampaignRecommendations,
   updatePerformanceEntry,
@@ -32,6 +37,9 @@ import type {
   AnalyticsDashboardResponse,
   CampaignRecord,
   PerformanceRecord,
+  ProductRecord,
+  RecommendationItem,
+  TrackingFunnelSummary,
 } from "@/types/api";
 
 function todayLocalIso(): string {
@@ -45,9 +53,15 @@ export function AnalyticsPage() {
   const { activeBusiness } = useBusiness();
 
   const [campaigns, setCampaigns] = useState<CampaignRecord[]>([]);
+  const [products, setProducts] = useState<ProductRecord[]>([]);
+  const [funnel, setFunnel] = useState<TrackingFunnelSummary | null>(null);
+  const [liveAutoRefresh, setLiveAutoRefresh] = useState<boolean>(false);
   const [filterCampaignId, setFilterCampaignId] = useState<string>("");
   const [includeDemo, setIncludeDemo] = useState<boolean>(false);
   const [dashboard, setDashboard] = useState<AnalyticsDashboardResponse | null>(null);
+  const [aiRecommendations, setAiRecommendations] = useState<RecommendationItem[] | null>(null);
+  const [aiRecSourceDetail, setAiRecSourceDetail] = useState<string | null>(null);
+  const [loadingAiRecs, setLoadingAiRecs] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -84,8 +98,9 @@ export function AnalyticsPage() {
       setLoading(true);
       setError(null);
       try {
-        const [camps, dash] = await Promise.all([
+        const [camps, prods, dash, trk] = await Promise.all([
           listCampaigns(accessToken, activeBusiness.id, signal),
+          listProducts(accessToken, activeBusiness.id, { signal }).catch(() => [] as ProductRecord[]),
           fetchAnalyticsDashboard(
             accessToken,
             activeBusiness.id,
@@ -93,9 +108,18 @@ export function AnalyticsPage() {
             includeDemo,
             signal,
           ),
+          fetchTrackingFunnelSummary(
+            accessToken,
+            activeBusiness.id,
+            filterCampaignId || undefined,
+            includeDemo,
+            signal,
+          ).catch(() => null),
         ]);
         setCampaigns(camps);
+        setProducts(prods);
         setDashboard(dash);
+        setFunnel(trk);
         setFormCampaignId((prev) => {
           if (prev && camps.some((c) => c.id === prev)) return prev;
           return camps[0]?.id ?? "";
@@ -121,9 +145,19 @@ export function AnalyticsPage() {
   }, [loadAnalytics]);
 
   useEffect(() => {
+    if (!liveAutoRefresh) return;
+    const id = window.setInterval(() => {
+      void loadAnalytics();
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [liveAutoRefresh, loadAnalytics]);
+
+  useEffect(() => {
     // Prevent a campaign id from a previous workspace leaking into this one.
     setFormCampaignId("");
     setEditingRecord(null);
+    setAiRecommendations(null);
+    setAiRecSourceDetail(null);
     resetMetricFields();
   }, [activeBusiness?.id]);
 
@@ -262,7 +296,29 @@ export function AnalyticsPage() {
     }
   };
 
+  const handleGenerateAiRecs = async () => {
+    if (!accessToken || !activeBusiness || loadingAiRecs) return;
+    setLoadingAiRecs(true);
+    setError(null);
+    try {
+      const res = await generateAiRecommendations(
+        accessToken,
+        activeBusiness.id,
+        filterCampaignId || undefined,
+        includeDemo,
+      );
+      setAiRecommendations(res.recommendations);
+      setAiRecSourceDetail(res.source_detail);
+      setNotice(`Generated evidence-based recommendations (${res.source_detail}).`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not generate AI recommendations.");
+    } finally {
+      setLoadingAiRecs(false);
+    }
+  };
+
   const summary = dashboard?.summary;
+  const activeRecommendations = aiRecommendations ?? dashboard?.recommendations ?? [];
   const campaignMap = Object.fromEntries(campaigns.map((c) => [c.id, c.name]));
 
   return (
@@ -427,8 +483,8 @@ export function AnalyticsPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={dashboard.daily_series}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#737373" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "#737373" }} />
+                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#595959" }} />
+                  <YAxis tick={{ fontSize: 11, fill: "#595959" }} />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Line
@@ -452,6 +508,16 @@ export function AnalyticsPage() {
                 </LineChart>
               </ResponsiveContainer>
             </div>
+            <AccessibleChartTable
+              caption="Daily clicks and conversions table"
+              summaryText={`${dashboard.daily_series.length} day(s) of clicks and conversions.`}
+              rows={dashboard.daily_series}
+              columns={[
+                { header: "Date", render: (r) => r.date },
+                { header: "Clicks", align: "right", render: (r) => String(r.clicks) },
+                { header: "Conversions", align: "right", render: (r) => String(r.conversions) },
+              ]}
+            />
           </section>
 
           <section className="rounded-lg border border-[#E5E7EB] bg-white p-5 space-y-3">
@@ -459,7 +525,7 @@ export function AnalyticsPage() {
               <h2 className="text-sm font-semibold text-[#171717]">
                 Revenue vs advertising expenditure by platform (INR)
               </h2>
-              <p className="text-xs text-[#737373]">
+              <p className="text-xs text-[#595959]">
                 Direct comparison of attributed revenue against recorded ad spend.
               </p>
             </div>
@@ -467,14 +533,14 @@ export function AnalyticsPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={dashboard.platform_series}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                  <XAxis dataKey="platform" tick={{ fontSize: 11, fill: "#737373" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "#737373" }} />
+                  <XAxis dataKey="platform" tick={{ fontSize: 11, fill: "#595959" }} />
+                  <YAxis tick={{ fontSize: 11, fill: "#595959" }} />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Bar
                     dataKey="spend_inr"
                     name="Ad Spend (₹)"
-                    fill="#A3A3A3"
+                    fill="#737373"
                     radius={[4, 4, 0, 0]}
                     isAnimationActive={false}
                   />
@@ -488,6 +554,29 @@ export function AnalyticsPage() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
+            <AccessibleChartTable
+              caption="Platform spend versus attributed revenue table"
+              summaryText={`${dashboard.platform_series.length} platform(s) compared in INR.`}
+              rows={dashboard.platform_series}
+              columns={[
+                { header: "Platform", render: (r) => r.platform },
+                {
+                  header: "Spend",
+                  align: "right",
+                  render: (r) => formatInrFromPaise(r.spend_paise),
+                },
+                {
+                  header: "Revenue",
+                  align: "right",
+                  render: (r) => formatInrFromPaise(r.attributed_revenue_paise),
+                },
+                {
+                  header: "ROAS",
+                  align: "right",
+                  render: (r) => (r.roas !== null ? `${r.roas.toFixed(2)}x` : "N/A"),
+                },
+              ]}
+            />
           </section>
 
           <section className="rounded-lg border border-[#E5E7EB] bg-white p-5 space-y-3 lg:col-span-2">
@@ -495,7 +584,7 @@ export function AnalyticsPage() {
               <h2 className="text-sm font-semibold text-[#171717]">
                 Platform engagement & conversion comparison
               </h2>
-              <p className="text-xs text-[#737373]">
+              <p className="text-xs text-[#595959]">
                 Clicks and conversions grouped by marketing channel.
               </p>
             </div>
@@ -503,8 +592,8 @@ export function AnalyticsPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={dashboard.platform_series}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                  <XAxis dataKey="platform" tick={{ fontSize: 11, fill: "#737373" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "#737373" }} />
+                  <XAxis dataKey="platform" tick={{ fontSize: 11, fill: "#595959" }} />
+                  <YAxis tick={{ fontSize: 11, fill: "#595959" }} />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Bar
@@ -524,6 +613,18 @@ export function AnalyticsPage() {
                 </BarChart>
               </ResponsiveContainer>
             </div>
+            <AccessibleChartTable
+              caption="Platform engagement and conversion comparison table"
+              summaryText={`Channel clicks and confirmed conversions across ${dashboard.platform_series.length} channel(s).`}
+              rows={dashboard.platform_series}
+              columns={[
+                { header: "Platform", render: (r) => r.platform },
+                { header: "Reach", align: "right", render: (r) => String(r.reach) },
+                { header: "Engagements", align: "right", render: (r) => String(r.engagements) },
+                { header: "Clicks", align: "right", render: (r) => String(r.clicks) },
+                { header: "Conversions", align: "right", render: (r) => String(r.conversions) },
+              ]}
+            />
           </section>
         </div>
       ) : (
@@ -536,41 +637,69 @@ export function AnalyticsPage() {
         )
       )}
 
+      {/* First-Party Live Tracking Links, QR Codes & Confirmed Redemptions */}
+      {accessToken && (
+        <LiveTrackingPanel
+          accessToken={accessToken}
+          businessId={activeBusiness.id}
+          campaigns={campaigns}
+          products={products}
+          funnel={funnel}
+          liveAutoRefresh={liveAutoRefresh}
+          onToggleAutoRefresh={setLiveAutoRefresh}
+          onRefresh={() => loadAnalytics()}
+        />
+      )}
+
       {/* Campaign Improvement Intelligence */}
-      {dashboard && dashboard.recommendations.length > 0 && (
+      {dashboard && activeRecommendations.length > 0 && (
         <section className="rounded-lg border border-[#E5E7EB] bg-white p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
             <div>
               <h2 className="text-base font-semibold text-[#171717]">
                 Campaign improvement intelligence
               </h2>
-              <p className="text-xs text-[#737373]">
+              <p className="text-xs text-[#595959]">
                 Observed performance facts separated clearly from suggested next-campaign
-                experiments.
+                experiments.{aiRecSourceDetail ? ` Source: ${aiRecSourceDetail}.` : ""}
               </p>
             </div>
-            {campaigns.length > 0 && dashboard.summary.record_count > 0 && (
-              filterCampaignId ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {dashboard.summary.record_count > 0 && (
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={savingRecs}
-                  onClick={() => void handlePersistRecs()}
+                  disabled={loadingAiRecs}
+                  onClick={() => void handleGenerateAiRecs()}
                 >
-                  <Save className="h-3.5 w-3.5" />
-                  {savingRecs ? "Saving..." : "Save snapshot"}
+                  <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+                  {loadingAiRecs ? "Analyzing metrics..." : "Gemini AI analysis"}
                 </Button>
-              ) : (
-                <span className="text-[11px] text-[#737373]">
-                  Select a single campaign scope to save a snapshot.
-                </span>
-              )
-            )}
+              )}
+              {campaigns.length > 0 && dashboard.summary.record_count > 0 && (
+                filterCampaignId ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={savingRecs}
+                    onClick={() => void handlePersistRecs()}
+                  >
+                    <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                    {savingRecs ? "Saving..." : "Save snapshot"}
+                  </Button>
+                ) : (
+                  <span className="text-[11px] text-[#595959]">
+                    Select a single campaign scope to save a snapshot.
+                  </span>
+                )
+              )}
+            </div>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            {dashboard.recommendations.map((rec, idx) => (
+            {activeRecommendations.map((rec, idx) => (
               <article
                 key={idx}
                 className="rounded-md border border-[#E5E7EB] bg-[#F8F9FB] p-4 space-y-2.5 text-xs"

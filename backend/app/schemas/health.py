@@ -5,7 +5,9 @@ from pydantic import BaseModel
 
 class SupabaseHealthStatus(BaseModel):
     configured: bool
-    auth_verification_mode: Literal["jwks_asymmetric", "hs256_secret", "unconfigured"]
+    auth_verification_mode: Literal[
+        "jwks_asymmetric", "hs256_secret", "unconfigured", "redacted"
+    ]
     live_connectivity: Literal[
         "connected",
         "unconfigured",
@@ -35,7 +37,7 @@ class AIHealthStatus(BaseModel):
     configured: bool
     provider: str
     model: str
-    mode: Literal["configured_unverified", "fallback_only"]
+    mode: Literal["live_verified", "configured_unverified", "fallback_only"]
     detail: str
 
 
@@ -49,7 +51,7 @@ class HealthPayload(BaseModel):
     version: str
     environment: str
     stage: str
-    python_version: str
+    python_version: str | None = None
     uptime_seconds: float
     supabase: SupabaseHealthStatus
     ai: AIHealthStatus

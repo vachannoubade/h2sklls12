@@ -2,10 +2,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, status
 
+from app.ai.dependencies import get_ai_generator
 from app.ai.generator import MarketingIntelligenceGenerator
 from app.auth.dependencies import get_current_user
 from app.auth.verifier import AuthenticatedUser
-from app.config.settings import Settings, get_settings
 from app.middleware.error_handlers import get_request_id
 from app.repositories.business_repo import BusinessRepository
 from app.repositories.marketing_repo import MarketingRepository
@@ -31,13 +31,13 @@ router = APIRouter(tags=["marketing"])
 
 def get_marketing_service(
     db: SupabaseDataClient = Depends(get_supabase_data_client),
-    settings: Settings = Depends(get_settings),
+    generator: MarketingIntelligenceGenerator = Depends(get_ai_generator),
 ) -> MarketingService:
     return MarketingService(
         business_repo=BusinessRepository(db),
         product_repo=ProductRepository(db),
         marketing_repo=MarketingRepository(db),
-        generator=MarketingIntelligenceGenerator(settings),
+        generator=generator,
     )
 
 

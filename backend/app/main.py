@@ -1,14 +1,23 @@
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.ai.cache import TenantScopedAICache
 from app.api.router import api_router
 from app.config.settings import Settings, get_settings
 from app.middleware.error_handlers import RequestIdMiddleware, register_exception_handlers
+from app.middleware.security import (
+    PayloadSizeLimitMiddleware,
+    RateLimitMiddleware,
+    SecurityHeadersMiddleware,
+)
 from app.repositories.supabase_client import SupabaseDataClient
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -19,15 +28,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     active_settings = settings or get_settings()
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI):
-        # One pooled AsyncClient for the process. Per-request Authorization
-        # headers are built from each verified user token; no token is stored here.
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # One pooled AsyncClient for Supabase and one for Gemini AI per process.
+        # Per-request Authorization headers are built from each verified user token.
         db = SupabaseDataClient(active_settings)
+        ai_http_client = httpx.AsyncClient(
+            follow_redirects=False,
+            timeout=httpx.Timeout(
+                connect=5.0,
+                read=float(active_settings.ai_timeout_seconds),
+                write=10.0,
+                pool=5.0,
+            ),
+            limits=httpx.Limits(
+                max_connections=20,
+                max_keepalive_connections=10,
+                keepalive_expiry=30.0,
+            ),
+        )
         app.state.supabase_client = db
+        app.state.ai_http_client = ai_http_client
+        app.state.ai_cache = TenantScopedAICache(
+            max_entries=active_settings.ai_cache_max_entries,
+            ttl_seconds=active_settings.ai_cache_ttl_seconds,
+        )
         try:
             yield
         finally:
             await db.aclose()
+            await ai_http_client.aclose()
 
     app = FastAPI(
         title=active_settings.app_name,
@@ -39,7 +68,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings is not None:
         app.dependency_overrides[get_settings] = lambda: active_settings
 
-    app.add_middleware(RequestIdMiddleware)
+    # Middleware runs outer-to-inner: RequestId -> SecurityHeaders -> CORS -> RateLimit -> PayloadLimit
+    app.add_middleware(PayloadSizeLimitMiddleware, settings=active_settings)
+    app.add_middleware(RateLimitMiddleware, settings=active_settings)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=active_settings.cors_origin_list,
@@ -47,6 +78,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
     )
+    app.add_middleware(SecurityHeadersMiddleware, settings=active_settings)
+    app.add_middleware(GZipMiddleware, minimum_size=500)
+    app.add_middleware(RequestIdMiddleware)
 
     register_exception_handlers(app)
     app.include_router(api_router)

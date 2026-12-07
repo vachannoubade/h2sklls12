@@ -17,7 +17,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTarget =
-    (location.state as { from?: string } | null)?.from ?? "/";
+    (location.state as { from?: string } | null)?.from ?? "/overview";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -72,7 +72,7 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8F9FB] px-4 py-10">
-      <div className="w-full max-w-[380px] space-y-6">
+      <main className="w-full max-w-[380px] space-y-6">
         <div className="flex flex-col items-center text-center">
           <Link to="/">
             <BrandMark />
@@ -175,14 +175,10 @@ export function LoginPage() {
           </form>
         </div>
 
-        <div className="flex items-center justify-between text-xs text-[#737373]">
-          {!isConfigured ? (
-            <Link to="/" className="hover:text-[#171717]">
-              ← Back to workspace
-            </Link>
-          ) : (
-            <span>MarketMate AI</span>
-          )}
+        <div className="flex items-center justify-between text-xs text-[#595959]">
+          <Link to="/demo" className="font-medium text-[#166534] hover:underline">
+            Explore live demo
+          </Link>
           <span>
             New here?{" "}
             <Link to="/register" className="font-medium text-[#166534] hover:underline">
@@ -190,7 +186,7 @@ export function LoginPage() {
             </Link>
           </span>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from app.analytics.contracts import safe_percentage, safe_ratio
@@ -127,6 +127,7 @@ def compute_analytics_bundle(
 
     record_count = len(records)
     engagement_rate = safe_percentage(total_engagements, total_reach)
+    ctr_coverage: Literal["complete", "partial", "unavailable"]
     if impressions_record_count == 0 or total_impressions_sum <= 0:
         ctr_pct = None
         ctr_coverage = "unavailable"
@@ -350,23 +351,27 @@ def build_deterministic_recommendations(
         )
         best = ranked[0]
         worst = ranked[-1]
-        assert best.cost_per_conversion_paise is not None
-        assert worst.cost_per_conversion_paise is not None
-        if worst.cost_per_conversion_paise >= int(best.cost_per_conversion_paise * 1.2):
+        best_cpa = best.cost_per_conversion_paise
+        worst_cpa = worst.cost_per_conversion_paise
+        if (
+            best_cpa is not None
+            and worst_cpa is not None
+            and worst_cpa >= int(best_cpa * 1.2)
+        ):
             recs.append(
                 RecommendationItem(
                     campaign_id=campaign_id,
                     priority="high",
                     supporting_metrics={
                         "lower_cpa_platform": best.platform,
-                        "lower_cpa_paise": best.cost_per_conversion_paise,
+                        "lower_cpa_paise": best_cpa,
                         "higher_cpa_platform": worst.platform,
-                        "higher_cpa_paise": worst.cost_per_conversion_paise,
+                        "higher_cpa_paise": worst_cpa,
                     },
                     observation=(
                         f"{best.platform} achieved a cost per conversion of "
-                        f"{format_inr_from_paise(best.cost_per_conversion_paise)} ({best.conversions} conversions) "
-                        f"compared with {format_inr_from_paise(worst.cost_per_conversion_paise)} on {worst.platform}."
+                        f"{format_inr_from_paise(best_cpa)} ({best.conversions} conversions) "
+                        f"compared with {format_inr_from_paise(worst_cpa)} on {worst.platform}."
                     ),
                     suggested_action=(
                         f"Test shifting 20–30% of next week's promotional budget from {worst.platform} "

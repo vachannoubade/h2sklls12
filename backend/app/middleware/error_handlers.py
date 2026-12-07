@@ -1,3 +1,4 @@
+import re
 from typing import Any
 from uuid import uuid4
 
@@ -7,6 +8,8 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.schemas.common import ApiError, ErrorDetail, ResponseMeta
+
+_SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
 class AppError(Exception):
@@ -26,7 +29,8 @@ class AppError(Exception):
 
 class RequestIdMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Any) -> Any:
-        request_id = request.headers.get("X-Request-ID") or str(uuid4())
+        raw_id = (request.headers.get("X-Request-ID") or "").strip()
+        request_id = raw_id if _SAFE_REQUEST_ID.match(raw_id) else str(uuid4())
         request.state.request_id = request_id
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id

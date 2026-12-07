@@ -48,7 +48,7 @@ export function AppShell() {
   const renderNav = () => (
     <div className="flex h-full flex-col bg-white">
       <div className="flex h-14 items-center justify-between border-b border-[#E5E7EB] px-4">
-        <Link to="/" className="focus-visible:rounded-md">
+        <Link to="/overview" className="focus-visible:rounded-md">
           <BrandMark />
         </Link>
         <button
@@ -115,7 +115,7 @@ export function AppShell() {
                       <li key={item.path}>
                         <NavLink
                           to={item.path}
-                          end={item.path === "/"}
+                          end={item.path === "/overview"}
                           className={({ isActive }) =>
                             cn(
                               "flex items-center justify-between rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors duration-150",
@@ -176,14 +176,29 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-[#F8F9FB] text-[#171717]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[#166534] focus:px-4 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[232px] border-r border-[#E5E7EB] bg-white lg:block">
+      <aside
+        aria-label="Workspace sidebar"
+        className="fixed inset-y-0 left-0 z-30 hidden w-[232px] border-r border-[#E5E7EB] bg-white lg:block"
+      >
         {renderNav()}
       </aside>
 
       {/* Mobile navigation drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation menu"
+        >
           <div
             className="fixed inset-0 bg-[#171717]/30"
             onClick={() => setMobileOpen(false)}
@@ -255,7 +270,10 @@ export function AppShell() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1120px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main
+          id="main-content"
+          className="mx-auto w-full max-w-[1120px] flex-1 px-4 py-6 sm:px-6 lg:px-8"
+        >
           <Outlet />
         </main>
       </div>

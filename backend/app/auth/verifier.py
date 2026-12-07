@@ -132,7 +132,12 @@ class SupabaseTokenVerifier:
     def _verify_asymmetric(
         self, token: str, alg: str, issuer: str, audience: str
     ) -> dict[str, Any]:
-        assert self._jwks_client is not None
+        if self._jwks_client is None:
+            raise AppError(
+                code="AUTH_NOT_CONFIGURED",
+                message="Authentication verification is not configured on the server.",
+                status_code=503,
+            )
         try:
             signing_key = self._jwks_client.get_signing_key_from_jwt(token)
             decoded = jwt.decode(

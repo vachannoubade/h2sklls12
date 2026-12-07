@@ -131,8 +131,15 @@ class SupabaseDataClient:
                 ),
             )
 
-        assert auth_res is not None
-        assert status_res is not None
+        if auth_res is None or status_res is None:
+            return SupabaseHealthProbe(
+                connectivity="unreachable",
+                schema_status="unknown",
+                schema_ready=None,
+                schema_version=None,
+                authenticated_crud="unconfigured",
+                detail="Supabase health probe returned an empty response.",
+            )
 
         if auth_res.status_code in (401, 403):
             return SupabaseHealthProbe(
@@ -369,6 +376,46 @@ class SupabaseDataClient:
         url = f"{self._settings.supabase_base_url}/rest/v1/rpc/{function_name}"
         headers = self._user_headers(user)
         headers["Prefer"] = "return=representation"
+        try:
+            response = await self._ensure_client().post(url, headers=headers, json=payload)
+        except httpx.HTTPError as exc:
+            raise AppError(
+                code="DATABASE_UNREACHABLE",
+                message="Unable to reach Supabase database right now. Please try again.",
+                status_code=503,
+            ) from exc
+
+        if response.status_code >= 400:
+            self._raise_mapped_error(response)
+        if not response.content:
+            return None
+        return response.json()
+
+    async def call_public_rpc(
+        self,
+        function_name: str,
+        payload: dict[str, Any],
+    ) -> Any:
+        """Invoke a tightly scoped public SECURITY DEFINER RPC using the publishable key only.
+
+        Used exclusively for public promotional landing page lookup and privacy-safe
+        first-party tracking event ingestion. Never uses service_role and never accesses
+        private user tables directly.
+        """
+        if not self._settings.supabase_configured:
+            raise AppError(
+                code="DATABASE_NOT_CONFIGURED",
+                message="Supabase connection is not configured yet.",
+                status_code=503,
+            )
+        url = f"{self._settings.supabase_base_url}/rest/v1/rpc/{function_name}"
+        pub_key = self._settings.supabase_publishable_key.strip()
+        headers = {
+            "apikey": pub_key,
+            "Authorization": f"Bearer {pub_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
         try:
             response = await self._ensure_client().post(url, headers=headers, json=payload)
         except httpx.HTTPError as exc:

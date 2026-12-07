@@ -1,6 +1,24 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+async function assertWorkspaceA11y(page: Page, label: string): Promise<void> {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  const serious = results.violations.filter(
+    (v) => v.impact === "critical" || v.impact === "serious",
+  );
+  expect(
+    serious,
+    `${label} serious/critical axe-core violations: ${JSON.stringify(
+      serious.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length })),
+      null,
+      2,
+    )}`,
+  ).toEqual([]);
+}
 
 const SCREENSHOT_DIR = path.resolve(
   process.cwd(),
@@ -187,14 +205,15 @@ test.describe("MarketMate AI mocked-browser verification", () => {
     const healthJson = await healthRes.json();
     expect(healthJson.ok).toBe(true);
     expect(healthJson.data.supabase.configured).toBe(true);
-    expect(healthJson.data.supabase.auth_verification_mode).toBe("jwks_asymmetric");
+    // Unauthenticated public health redacts internal verification config
+    expect(healthJson.data.supabase.auth_verification_mode).toBe("redacted");
 
     expect((await request.get("/api/auth/me")).status()).toBe(401);
     expect((await request.get("/api/businesses")).status()).toBe(401);
     expect((await request.post("/api/offers/simulate", { data: {} })).status()).toBe(401);
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/");
+    await page.goto("/overview");
     await expect(page.getByRole("heading", { name: "Sign in to your workspace" })).toBeVisible();
   });
 
@@ -352,13 +371,66 @@ test.describe("MarketMate AI mocked-browser verification", () => {
     await page.route("**/api/offers?**", (r) =>
       r.fulfill({ status: 200, contentType: "application/json", body: okEnvelope([]) }),
     );
+    await page.route("**/api/offers/campaign-economics**", (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: okEnvelope({
+          original_price_paise: 12000,
+          variable_cost_paise: 4500,
+          discount_basis_points: 1000,
+          offer_price_paise: 10800,
+          unit_contribution_paise: 6300,
+          unit_contribution_margin_pct: 58.33,
+          ad_spend_paise: 200000,
+          expected_units_sold: 40,
+          gross_revenue_paise: 432000,
+          total_variable_cost_paise: 180000,
+          total_contribution_paise: 252000,
+          net_contribution_profit_paise: 52000,
+          break_even_units: 32,
+          break_even_revenue_paise: 345600,
+          contribution_roas: 1.26,
+          profit_status: "profitable",
+          explanation: "Each sale contributes ₹63.00 toward ad spend (break-even: 32 sales).",
+        }),
+      }),
+    );
+    await page.route("**/api/tracking/summary**", (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: okEnvelope({
+          business_id: MOCK_BUSINESS.id,
+          campaign_id: null,
+          active_links_count: 1,
+          page_visits: 120,
+          cta_clicks: 38,
+          inquiry_intents: 21,
+          confirmed_redemptions: 12,
+          confirmed_units_sold: 14,
+          confirmed_revenue_paise: 151200,
+          confirmed_variable_cost_paise: 63000,
+          confirmed_contribution_paise: 88200,
+          visit_to_cta_pct: 31.67,
+          cta_to_redemption_pct: 31.58,
+          visit_to_redemption_pct: 10.0,
+          data_scope: "genuine_only",
+          excluded_demo_redemptions: 0,
+          attribution_disclosure: "Visits and CTA clicks measure interest only.",
+          links: [],
+          recent_redemptions: [],
+        }),
+      }),
+    );
 
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/");
+    await page.goto("/overview");
 
     // 1. Overview Dashboard
     await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
     await expect(page.getByText("3.80x")).toBeVisible();
+    await assertWorkspaceA11y(page, "OverviewPage");
     await page.screenshot({
       path: path.join(SCREENSHOT_DIR, "mocked-desktop-overview.png"),
       fullPage: true,
@@ -368,11 +440,13 @@ test.describe("MarketMate AI mocked-browser verification", () => {
     await page.getByRole("link", { name: "Campaigns", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Campaigns", exact: true })).toBeVisible();
     await expect(page.getByText("7-Day Cold Coffee Afternoon Drive")).toBeVisible();
+    await assertWorkspaceA11y(page, "CampaignsPage");
 
     // 3. Content Studio
     await page.getByRole("link", { name: "Content studio" }).click();
     await expect(page.getByRole("heading", { name: "Content studio", exact: true })).toBeVisible();
     await expect(page.getByText(/Beat the Pune afternoon slump/i)).toBeVisible();
+    await assertWorkspaceA11y(page, "ContentStudioPage");
 
     // 4. Customer Insights
     await page.getByRole("link", { name: "Customer insights" }).click();
@@ -380,11 +454,13 @@ test.describe("MarketMate AI mocked-browser verification", () => {
       page.getByRole("heading", { name: "Customer insights", exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Afternoon college & coaching students")).toBeVisible();
+    await assertWorkspaceA11y(page, "CustomerInsightsPage");
 
     // 5. Smart Offers
     await page.getByRole("link", { name: "Smart offers" }).click();
     await expect(page.getByRole("heading", { name: "Smart offers", exact: true })).toBeVisible();
     await expect(page.getByText("Margin protected")).toBeVisible();
+    await assertWorkspaceA11y(page, "SmartOffersPage");
     await page.screenshot({
       path: path.join(SCREENSHOT_DIR, "mocked-desktop-smart-offers.png"),
       fullPage: true,
@@ -394,10 +470,18 @@ test.describe("MarketMate AI mocked-browser verification", () => {
     await page.getByRole("link", { name: "Analytics", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Analytics", exact: true })).toBeVisible();
     await expect(page.getByText("Campaign improvement intelligence")).toBeVisible();
+    await assertWorkspaceA11y(page, "AnalyticsPage");
     await page.screenshot({
       path: path.join(SCREENSHOT_DIR, "mocked-desktop-analytics.png"),
       fullPage: true,
     });
+
+    // 7. Settings
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Settings & Product Brief", exact: true }),
+    ).toBeVisible();
+    await assertWorkspaceA11y(page, "SettingsPage");
 
     // 7. Mobile responsive check (390px) — zero horizontal overflow
     await page.setViewportSize({ width: 390, height: 844 });

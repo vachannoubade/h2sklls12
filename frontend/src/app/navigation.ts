@@ -21,7 +21,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   {
     label: "Overview",
-    path: "/",
+    path: "/overview",
     icon: LayoutDashboard,
     section: "Workspace",
     implemented: true,

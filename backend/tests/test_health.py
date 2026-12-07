@@ -61,7 +61,9 @@ async def test_health_endpoint_returns_real_status_without_credentials() -> None
     data = body["data"]
     assert data["status"] == "ok"
     assert data["service"] == "MarketMate AI"
-    assert data["stage"] == "stage_07_hardening"
+    assert data["stage"] == "competition_hardening"
+    assert data["python_version"] is None
+    assert data["supabase"]["auth_verification_mode"] == "redacted"
     assert data["readiness"] == "blocked"
     assert any("not configured" in reason for reason in data["readiness_reasons"])
     assert data["supabase"]["configured"] is False

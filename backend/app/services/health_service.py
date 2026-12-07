@@ -32,10 +32,10 @@ def _derive_readiness(
 
     if not ai.configured:
         degraded_reasons.append("Gemini is not configured; deterministic fallback is active.")
-    else:
+    elif ai.mode != "live_verified":
         degraded_reasons.append(
             "Gemini credentials are configured, but no live generation has been verified "
-            "by this health request."
+            "yet in this runtime."
         )
 
     if blocked_reasons:
@@ -55,9 +55,19 @@ async def build_health_payload(
     ai_provider = ConfigurableAIProvider(settings)
     ai_status = ai_provider.status()
 
+    # Do not expose internal security configuration or runtime version on public unauthenticated calls.
+    is_authenticated = user is not None
+    exposed_auth_mode = settings.auth_verification_mode if is_authenticated else "redacted"
+    exposed_python_version = platform.python_version() if is_authenticated else None
+    exposed_env = (
+        settings.app_env
+        if is_authenticated
+        else ("production" if settings.app_env.strip().lower() == "production" else "non_production")
+    )
+
     supabase = SupabaseHealthStatus(
         configured=settings.supabase_configured,
-        auth_verification_mode=settings.auth_verification_mode,  # type: ignore[arg-type]
+        auth_verification_mode=exposed_auth_mode,  # type: ignore[arg-type]
         live_connectivity=probe.connectivity,  # type: ignore[arg-type]
         schema_status=probe.schema_status,  # type: ignore[arg-type]
         schema_ready=probe.schema_ready,
@@ -80,9 +90,9 @@ async def build_health_payload(
         readiness_reasons=reasons,
         service=settings.app_name,
         version=settings.app_version,
-        environment=settings.app_env,
-        stage="stage_07_hardening",
-        python_version=platform.python_version(),
+        environment=exposed_env,
+        stage="competition_hardening",
+        python_version=exposed_python_version,
         uptime_seconds=round(time.monotonic() - _START_TIME, 2),
         supabase=supabase,
         ai=ai,

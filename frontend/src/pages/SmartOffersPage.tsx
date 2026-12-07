@@ -2,20 +2,23 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, Info, Plus, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { WorkspaceGuardCard } from "@/components/WorkspaceGuardCard";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useBusiness } from "@/features/business/BusinessContext";
-import { formatInrFromPaise } from "@/lib/utils";
+import { formatInrFromPaise, parseInrToPaise } from "@/lib/utils";
 import { ApiRequestError } from "@/services/apiClient";
 import { listProducts } from "@/services/businessApi";
 import {
+  calculateCampaignEconomics,
   listCampaigns,
   listSavedOffers,
   saveSmartOffer,
   simulateSmartOffer,
 } from "@/services/marketingApi";
 import type {
+  CampaignEconomicsResponse,
   CampaignRecord,
   OfferRecord,
   OfferSavePayload,
@@ -45,6 +48,11 @@ export function SmartOffersPage() {
   const [simulation, setSimulation] = useState<OfferSimulationResponse | null>(null);
   const [simulating, setSimulating] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // Campaign contribution-profit & break-even calculator state
+  const [adSpendInr, setAdSpendInr] = useState<string>("2000");
+  const [expectedUnits, setExpectedUnits] = useState<string>("40");
+  const [economics, setEconomics] = useState<CampaignEconomicsResponse | null>(null);
 
   const loadInitial = useCallback(
     async (signal?: AbortSignal) => {
@@ -119,6 +127,39 @@ export function SmartOffersPage() {
       controller.abort();
     };
   }, [accessToken, selectedProductId, discountBps, targetMarginBps]);
+
+  useEffect(() => {
+    if (!accessToken || !selectedProductId) {
+      setEconomics(null);
+      return;
+    }
+    const spendPaise = parseInrToPaise(adSpendInr);
+    const units = Number.parseInt(expectedUnits.trim(), 10);
+    if (spendPaise === null || !Number.isFinite(units) || units < 0) {
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      calculateCampaignEconomics(
+        accessToken,
+        {
+          product_id: selectedProductId,
+          discount_basis_points: discountBps,
+          ad_spend_paise: spendPaise,
+          expected_units_sold: units,
+        },
+        controller.signal,
+      )
+        .then((res) => setEconomics(res))
+        .catch(() => {
+          // Non-blocking secondary calculator.
+        });
+    }, 100);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [accessToken, selectedProductId, discountBps, adSpendInr, expectedUnits]);
 
   if (!activeBusiness) {
     return (
@@ -482,6 +523,109 @@ export function SmartOffersPage() {
             )}
           </section>
         </div>
+      )}
+
+      {/* Campaign Contribution-Profit & Break-Even Sales Calculator */}
+      {simulation && (
+        <section
+          aria-labelledby="campaign-breakeven-heading"
+          className="rounded-lg border border-[#E5E7EB] bg-white p-6 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+            <div>
+              <h2
+                id="campaign-breakeven-heading"
+                className="text-base font-semibold text-[#171717]"
+              >
+                Campaign contribution-profit &amp; break-even sales calculator
+              </h2>
+              <p className="text-xs text-[#595959]">
+                Exact Python integer-paise calculation of how many confirmed sales are required to
+                recover your advertising spend at the selected discount.
+              </p>
+            </div>
+            {economics && (
+              <StatusBadge
+                tone={
+                  economics.profit_status === "profitable"
+                    ? "accent"
+                    : economics.profit_status === "breakeven"
+                      ? "neutral"
+                      : "error"
+                }
+              >
+                {economics.profit_status === "profitable"
+                  ? "Net contribution positive"
+                  : economics.profit_status === "breakeven"
+                    ? "Break-even"
+                    : economics.profit_status === "unviable_unit_margin"
+                      ? "Unviable unit margin"
+                      : "Below break-even"}
+              </StatusBadge>
+            )}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1">
+              <label htmlFor="so-ad-spend" className="block text-xs font-medium text-[#171717]">
+                Campaign ad spend (₹)
+              </label>
+              <Input
+                id="so-ad-spend"
+                inputMode="decimal"
+                value={adSpendInr}
+                onChange={(e) => setAdSpendInr(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="so-expected-units" className="block text-xs font-medium text-[#171717]">
+                Projected confirmed sales (units)
+              </label>
+              <Input
+                id="so-expected-units"
+                inputMode="numeric"
+                value={expectedUnits}
+                onChange={(e) => setExpectedUnits(e.target.value)}
+              />
+            </div>
+            <div className="rounded-md border border-[#E5E7EB] bg-[#F8F9FB] p-3">
+              <p className="text-[11px] text-[#595959]">Break-even confirmed sales</p>
+              <p className="mt-1 text-lg font-semibold text-[#171717] tabular-nums">
+                {economics?.break_even_units !== null && economics?.break_even_units !== undefined
+                  ? `${economics.break_even_units} unit(s)`
+                  : "Unattainable"}
+              </p>
+              <p className="text-[11px] text-[#595959] tabular-nums">
+                {economics?.break_even_revenue_paise !== null &&
+                economics?.break_even_revenue_paise !== undefined
+                  ? `Revenue needed: ${formatInrFromPaise(economics.break_even_revenue_paise)}`
+                  : "Raise offer price above cost"}
+              </p>
+            </div>
+            <div className="rounded-md border border-[#E5E7EB] bg-[#F8F9FB] p-3">
+              <p className="text-[11px] text-[#595959]">Net contribution profit</p>
+              <p
+                className={`mt-1 text-lg font-semibold tabular-nums ${
+                  (economics?.net_contribution_profit_paise ?? 0) >= 0
+                    ? "text-[#166534]"
+                    : "text-[#991B1B]"
+                }`}
+              >
+                {economics ? formatInrFromPaise(economics.net_contribution_profit_paise) : "—"}
+              </p>
+              <p className="text-[11px] text-[#595959] tabular-nums">
+                Contribution ROAS:{" "}
+                {economics?.contribution_roas !== null && economics?.contribution_roas !== undefined
+                  ? `${economics.contribution_roas.toFixed(2)}x`
+                  : "N/A"}
+              </p>
+            </div>
+          </div>
+
+          {economics && (
+            <p className="text-xs leading-5 text-[#525252]">{economics.explanation}</p>
+          )}
+        </section>
       )}
 
       {/* Deterministic Offer Recommendations */}

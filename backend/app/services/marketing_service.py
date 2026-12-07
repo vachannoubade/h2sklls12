@@ -72,7 +72,9 @@ class MarketingService:
         business, products = await self._get_owned_business_and_products(
             user=user, business_id=req.business_id, product_ids=req.product_ids
         )
-        return await self._generator.generate_campaign_plan(business, products, req)
+        return await self._generator.generate_campaign_plan(
+            business, products, req, user_id=user.user_id
+        )
 
     async def save_campaign(
         self, user: AuthenticatedUser, req: CampaignSaveRequest
@@ -306,7 +308,9 @@ class MarketingService:
             selected_products = await self._products.list_for_business(
                 user, req.business_id, active_only=True
             )
-        return await self._generator.generate_single_content(business, selected_products, req)
+        return await self._generator.generate_single_content(
+            business, selected_products, req, user_id=user.user_id
+        )
 
     async def save_content(
         self, user: AuthenticatedUser, req: ContentSaveRequest

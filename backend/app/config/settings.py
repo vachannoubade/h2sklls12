@@ -35,10 +35,21 @@ class Settings(BaseSettings):
     ai_provider: str = Field(default="gemini")
     ai_model: str = Field(default="gemini-3.5-flash-lite")
     gemini_api_key: SecretStr = Field(default=SecretStr(""))
-    ai_timeout_seconds: int = Field(default=15, ge=3, le=60)
-    ai_overall_timeout_seconds: int = Field(default=20, ge=5, le=90)
+    ai_timeout_seconds: int = Field(default=18, ge=3, le=60)
+    ai_overall_timeout_seconds: int = Field(default=25, ge=5, le=90)
     ai_max_retries: int = Field(default=2, ge=0, le=3)
     ai_max_output_tokens: int = Field(default=3000, ge=256, le=8192)
+    ai_cache_ttl_seconds: int = Field(default=600, ge=0, le=3600)
+    ai_cache_max_entries: int = Field(default=256, ge=0, le=2048)
+
+    # Security & abuse protection settings (in-memory, zero paid infra)
+    rate_limit_enabled: bool = Field(default=True)
+    rate_limit_general_per_min: int = Field(default=120, ge=10, le=10000)
+    rate_limit_ai_per_min: int = Field(default=15, ge=1, le=1000)
+    rate_limit_public_track_per_min: int = Field(default=60, ge=5, le=5000)
+    rate_limit_public_demo_ai_per_hour: int = Field(default=5, ge=1, le=100)
+    max_request_body_bytes: int = Field(default=1_048_576, ge=4096, le=10_485_760)
+    tracking_hash_salt: SecretStr = Field(default=SecretStr(""))
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -54,6 +54,20 @@ describe("Stage 01 frontend auth, onboarding, and catalog", () => {
     expect(formatInrFromPaise(125050)).toBe("₹1,250.50");
   });
 
+  it("renders public landing page at root and protects workspace routes", async () => {
+    if (supabaseClient) {
+      vi.spyOn(supabaseClient.auth, "getSession").mockResolvedValue({
+        data: { session: null },
+        error: null,
+      });
+    }
+
+    render(<App />);
+    expect(
+      await screen.findByText(/Practical AI marketing that protects your unit profit margins/i),
+    ).toBeInTheDocument();
+  });
+
   it("protects workspace routes and redirects unauthenticated users to login", async () => {
     if (supabaseClient) {
       vi.spyOn(supabaseClient.auth, "getSession").mockResolvedValue({
@@ -62,6 +76,7 @@ describe("Stage 01 frontend auth, onboarding, and catalog", () => {
       });
     }
 
+    window.history.pushState({}, "", "/overview");
     render(<App />);
 
     expect(await screen.findByText("Sign in to your workspace")).toBeInTheDocument();

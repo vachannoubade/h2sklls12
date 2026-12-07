@@ -72,7 +72,7 @@ export function RegisterPage() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8F9FB] px-4 py-10">
-      <div className="w-full max-w-[380px] space-y-6">
+      <main className="w-full max-w-[380px] space-y-6">
         <div className="flex flex-col items-center text-center">
           <Link to="/">
             <BrandMark />
@@ -205,7 +205,7 @@ export function RegisterPage() {
             </Link>
           </span>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

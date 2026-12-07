@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Protocol
 
+from app.ai.cache import get_live_ai_state
 from app.config.settings import Settings
 
 
@@ -49,6 +50,22 @@ class ConfigurableAIProvider:
 
     def status(self) -> AIProviderStatus:
         if self.is_configured():
+            live_state = get_live_ai_state()
+            if (
+                live_state.last_verified_monotonic is not None
+                and live_state.last_verified_model == self.model_name
+                and live_state.last_failure_reason is None
+            ):
+                return AIProviderStatus(
+                    configured=True,
+                    provider=self.provider_name,
+                    model=self.model_name,
+                    mode="live_verified",
+                    detail=(
+                        f"{self.provider_name} ({self.model_name}) verified via a live "
+                        "structured generation call in this runtime."
+                    ),
+                )
             return AIProviderStatus(
                 configured=True,
                 provider=self.provider_name,

@@ -283,3 +283,143 @@ def test_live_test_scaffolding_is_opt_in() -> None:
     if LIVE_ENABLED:
         pytest.skip("Opt-in live integration mode is enabled.")
     assert not (EMAIL and PASSWORD and LIVE_ENABLED)
+
+
+LIVE_AI_ENABLED = os.getenv("MARKETMATE_LIVE_AI_TEST", "").strip() == "1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    not LIVE_AI_ENABLED,
+    reason="Live Gemini test skipped: set MARKETMATE_LIVE_AI_TEST=1 to exercise real Google Gemini API.",
+)
+async def test_live_gemini_campaign_content_and_recommendations() -> None:
+    """Genuine live Google Gemini API integration test (zero mocks)."""
+    from uuid import UUID
+
+    from app.ai.cache import TenantScopedAICache, get_live_ai_state, reset_live_ai_state
+    from app.ai.generator import MarketingIntelligenceGenerator
+    from app.analytics.engine import compute_analytics_bundle
+    from app.schemas.marketing import CampaignGenerateRequest, ContentGenerateRequest
+
+    reset_live_ai_state()
+    settings = Settings()
+    if not settings.ai_configured:
+        pytest.skip("GEMINI_API_KEY is not configured in backend/.env.")
+
+    business = {
+        "id": "00000000-0000-4000-8000-000000000101",
+        "name": "Kothrud Monsoon Brew",
+        "industry": "Café & Bakery",
+        "location": "Kothrud, Pune, Maharashtra",
+        "target_geography": "3 km around Kothrud",
+        "description": "Neighbourhood specialty iced coffee and baked snacks café.",
+        "business_goal": "Grow weekday 2 PM–6 PM takeaway orders",
+    }
+    products = [
+        {
+            "id": "00000000-0000-4000-8000-000000000201",
+            "name": "House Cold Coffee",
+            "category": "Cold Beverages",
+            "selling_price_paise": 12000,
+            "description": "350ml chilled arabica cold coffee",
+        }
+    ]
+    cache = TenantScopedAICache(max_entries=32, ttl_seconds=300)
+
+    async with httpx.AsyncClient(follow_redirects=False, timeout=20.0) as http_client:
+        gen = MarketingIntelligenceGenerator(settings, http_client=http_client, cache=cache)
+
+        # 1. Live structured 5-day campaign plan
+        plan = await gen.generate_campaign_plan(
+            business=business,
+            products=products,
+            req=CampaignGenerateRequest(
+                business_id=UUID(business["id"]),
+                campaign_name="Monsoon Cold Coffee Drive",
+                product_ids=[UUID(products[0]["id"])],
+                objective="Increase weekday afternoon takeaway orders",
+                budget_paise=200000,
+                duration_days=5,
+                preferred_platforms=["Instagram", "WhatsApp"],
+                language="en",
+            ),
+            user_id="live-ai-test-user",
+        )
+        assert plan.generation_source == "ai_generated", plan.source_detail
+        assert len(plan.segments) == 3
+        assert len(plan.activities) == 5
+        assert len(plan.contents) == 3
+
+        # 2. Live multilingual (Hindi) content generation
+        hi_content = await gen.generate_single_content(
+            business=business,
+            products=products,
+            req=ContentGenerateRequest(
+                business_id=UUID(business["id"]),
+                platform="Instagram",
+                content_type="instagram_caption",
+                language="hi",
+                custom_focus="2 PM to 6 PM chilled cold coffee special",
+            ),
+            user_id="live-ai-test-user",
+        )
+        assert hi_content.generation_source == "ai_generated", hi_content.source_detail
+        assert len(hi_content.draft.content_body) > 20
+        assert 3 <= len(hi_content.draft.hashtags) <= 10
+
+        # 3. Live evidence-based performance recommendations
+        sample_records = [
+            {
+                "campaign_id": "00000000-0000-4000-8000-000000000301",
+                "date": "2026-12-04",
+                "platform": "Instagram",
+                "reach": 520,
+                "impressions": 740,
+                "engagements": 62,
+                "clicks": 31,
+                "conversions": 4,
+                "spend_paise": 24000,
+                "attributed_revenue_paise": 48000,
+                "data_source": "manual",
+            },
+            {
+                "campaign_id": "00000000-0000-4000-8000-000000000301",
+                "date": "2026-12-05",
+                "platform": "WhatsApp",
+                "reach": 180,
+                "impressions": None,
+                "engagements": 46,
+                "clicks": 26,
+                "conversions": 6,
+                "spend_paise": 4500,
+                "attributed_revenue_paise": 64800,
+                "data_source": "manual",
+            },
+            {
+                "campaign_id": "00000000-0000-4000-8000-000000000301",
+                "date": "2026-12-06",
+                "platform": "Instagram",
+                "reach": 610,
+                "impressions": 860,
+                "engagements": 74,
+                "clicks": 38,
+                "conversions": 5,
+                "spend_paise": 26000,
+                "attributed_revenue_paise": 60000,
+                "data_source": "manual",
+            },
+        ]
+        summary, _, platform_series, fallback = compute_analytics_bundle(sample_records)
+        recs, source, detail = await gen.generate_performance_recommendations(
+            user_id="live-ai-test-user",
+            business=business,
+            campaign_name="Monsoon Cold Coffee Drive",
+            campaign_id=UUID("00000000-0000-4000-8000-000000000301"),
+            summary=summary,
+            platform_series=platform_series,
+            fallback_recommendations=fallback,
+        )
+        assert source == "ai_generated", detail
+        assert len(recs) >= 1
+        assert get_live_ai_state().last_verified_model == settings.ai_model.strip()

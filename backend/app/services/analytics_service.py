@@ -30,6 +30,24 @@ class AnalyticsService:
         self._marketing = marketing_repo
         self._analytics = analytics_repo
 
+    async def get_business(
+        self, user: AuthenticatedUser, business_id: UUID
+    ) -> dict[str, object]:
+        biz = await self._businesses.get_by_id(user, business_id)
+        if not biz:
+            raise AppError(
+                code="BUSINESS_NOT_FOUND",
+                message="Business workspace not found.",
+                status_code=404,
+            )
+        return biz
+
+    async def get_campaign_name(
+        self, user: AuthenticatedUser, campaign_id: UUID
+    ) -> str:
+        camp = await self._marketing.get_campaign(user, campaign_id)
+        return str(camp.get("name") or "Selected campaign") if camp else "Selected campaign"
+
     async def record_performance(
         self, user: AuthenticatedUser, req: PerformanceCreateRequest
     ) -> PerformanceRecordResponse:

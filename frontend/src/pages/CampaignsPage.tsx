@@ -708,10 +708,20 @@ export function CampaignsPage() {
                         type="button"
                         variant="ghost"
                         size="sm"
+                        aria-expanded={expanded}
+                        aria-label={
+                          expanded
+                            ? `Hide schedule for ${camp.name}`
+                            : `Show schedule for ${camp.name}`
+                        }
                         onClick={() => setExpandedId(expanded ? null : camp.id)}
                       >
-                        <Calendar className="h-3.5 w-3.5" />
-                        {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                        <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                        {expanded ? (
+                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
                       </Button>
                     </div>
                   </div>

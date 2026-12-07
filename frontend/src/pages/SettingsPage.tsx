@@ -77,9 +77,9 @@ export function SettingsPage() {
           )}
 
           <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <dt className="text-[#737373]">Python runtime</dt>
+            <dt className="text-[#595959]">Python runtime</dt>
             <dd className="font-mono text-xs text-[#171717] tabular-nums">
-              {health ? `Python ${health.python_version}` : "—"}
+              {health?.python_version ? `Python ${health.python_version}` : "Redacted on public calls"}
             </dd>
           </div>
 

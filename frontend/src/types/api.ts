@@ -25,7 +25,7 @@ export type ApiResponse<T> = ApiSuccess<T> | ApiErrorResponse;
 
 export interface SupabaseHealthStatus {
   configured: boolean;
-  auth_verification_mode: "jwks_asymmetric" | "hs256_secret" | "unconfigured";
+  auth_verification_mode: "jwks_asymmetric" | "hs256_secret" | "unconfigured" | "redacted";
   live_connectivity: "connected" | "unconfigured" | "unreachable" | "invalid_credentials";
   schema_status:
     | "unconfigured"
@@ -44,7 +44,7 @@ export interface AIHealthStatus {
   configured: boolean;
   provider: string;
   model: string;
-  mode: "configured_unverified" | "fallback_only";
+  mode: "live_verified" | "configured_unverified" | "fallback_only";
   detail: string;
 }
 
@@ -56,7 +56,7 @@ export interface HealthPayload {
   version: string;
   environment: string;
   stage: string;
-  python_version: string;
+  python_version: string | null;
   uptime_seconds: number;
   supabase: SupabaseHealthStatus;
   ai: AIHealthStatus;
@@ -471,4 +471,204 @@ export interface DemoSeedResponse {
   product_ids: string[];
   records_created: number;
   notice: string;
+}
+
+export type CtaType = "whatsapp" | "call" | "visit" | "website";
+export type PublicEventType = "page_visit" | "cta_click" | "inquiry_intent";
+
+export interface CampaignLinkCreatePayload {
+  business_id: string;
+  campaign_id: string;
+  offer_id?: string | null;
+  custom_slug?: string | null;
+  channel: string;
+  headline: string;
+  description: string;
+  cta_label: string;
+  cta_type: CtaType;
+  destination_url: string;
+  promo_code: string;
+}
+
+export interface CampaignLinkRecord {
+  id: string;
+  business_id: string;
+  campaign_id: string;
+  offer_id: string | null;
+  slug: string;
+  channel: string;
+  headline: string;
+  description: string;
+  cta_label: string;
+  cta_type: CtaType;
+  destination_url: string;
+  promo_code: string;
+  is_active: boolean;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+  page_visits: number;
+  cta_clicks: number;
+  inquiry_intents: number;
+  confirmed_redemptions: number;
+  confirmed_revenue_paise: number;
+}
+
+export interface RedemptionCreatePayload {
+  business_id: string;
+  campaign_id: string;
+  link_id?: string | null;
+  product_id?: string | null;
+  quantity: number;
+  sale_amount_paise: number;
+  unit_cost_snapshot_paise?: number | null;
+  redemption_code: string;
+  notes: string;
+  data_source?: "tracked" | "manual";
+}
+
+export interface RedemptionRecord {
+  id: string;
+  business_id: string;
+  campaign_id: string;
+  link_id: string | null;
+  product_id: string | null;
+  quantity: number;
+  sale_amount_paise: number;
+  unit_cost_snapshot_paise: number;
+  redemption_code: string;
+  notes: string;
+  data_source: "tracked" | "manual" | "demo";
+  redeemed_at: string;
+  created_at: string;
+}
+
+export interface TrackingFunnelSummary {
+  business_id: string;
+  campaign_id: string | null;
+  active_links_count: number;
+  page_visits: number;
+  cta_clicks: number;
+  inquiry_intents: number;
+  confirmed_redemptions: number;
+  confirmed_units_sold: number;
+  confirmed_revenue_paise: number;
+  confirmed_variable_cost_paise: number;
+  confirmed_contribution_paise: number;
+  visit_to_cta_pct: number | null;
+  cta_to_redemption_pct: number | null;
+  visit_to_redemption_pct: number | null;
+  data_scope: "genuine_only" | "include_demo";
+  excluded_demo_redemptions: number;
+  attribution_disclosure: string;
+  links: CampaignLinkRecord[];
+  recent_redemptions: RedemptionRecord[];
+}
+
+export interface PublicPromoOffer {
+  offer_type: string;
+  original_price_paise: number;
+  discount_basis_points: number;
+  final_price_paise: number;
+  product_name: string;
+}
+
+export interface PublicPromoPage {
+  slug: string;
+  channel: string;
+  headline: string;
+  description: string;
+  cta_label: string;
+  cta_type: CtaType;
+  destination_url: string;
+  promo_code: string;
+  expires_at: string | null;
+  business_name: string;
+  business_industry: string;
+  business_location: string;
+  campaign_name: string;
+  offer: PublicPromoOffer | null;
+  is_demo: boolean;
+}
+
+export interface PublicEventRecordResponse {
+  recorded: boolean;
+  deduplicated: boolean;
+  event_type: PublicEventType;
+  note: string;
+}
+
+export interface CampaignEconomicsPayload {
+  product_id?: string | null;
+  selling_price_paise?: number | null;
+  variable_cost_paise?: number | null;
+  discount_basis_points: number;
+  ad_spend_paise: number;
+  expected_units_sold: number;
+}
+
+export interface CampaignEconomicsResponse {
+  original_price_paise: number;
+  variable_cost_paise: number;
+  discount_basis_points: number;
+  offer_price_paise: number;
+  unit_contribution_paise: number;
+  unit_contribution_margin_pct: number | null;
+  ad_spend_paise: number;
+  expected_units_sold: number;
+  gross_revenue_paise: number;
+  total_variable_cost_paise: number;
+  total_contribution_paise: number;
+  net_contribution_profit_paise: number;
+  break_even_units: number | null;
+  break_even_revenue_paise: number | null;
+  contribution_roas: number | null;
+  profit_status: "profitable" | "breakeven" | "net_loss" | "unviable_unit_margin";
+  explanation: string;
+}
+
+export interface AIRecommendationsResponse {
+  generation_source: string;
+  source_detail: string;
+  recommendations: RecommendationItem[];
+}
+
+export interface PublicDemoWorkspace {
+  is_demo: boolean;
+  data_source: "demo";
+  notice: string;
+  business: {
+    id: string;
+    name: string;
+    industry: string;
+    location: string;
+    target_geography: string;
+    business_goal: string;
+    preferred_language: SupportedLanguage;
+  };
+  products: Array<{
+    id: string;
+    name: string;
+    category: string;
+    selling_price_paise: number;
+    variable_cost_paise: number;
+  }>;
+  promo_page: PublicPromoPage;
+  sample_funnel: {
+    data_source: "demo";
+    page_visits: number;
+    cta_clicks: number;
+    inquiry_intents: number;
+    confirmed_redemptions: number;
+    confirmed_revenue_paise: number;
+    disclosure: string;
+  };
+  offer_simulation: OfferSimulationResponse;
+  campaign_economics: CampaignEconomicsResponse;
+  analytics: {
+    summary: AnalyticsKpiSummary;
+    daily_series: DailyChartPoint[];
+    platform_series: PlatformChartPoint[];
+    recommendations: RecommendationItem[];
+  };
 }
