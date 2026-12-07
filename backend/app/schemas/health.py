@@ -7,6 +7,7 @@ class SupabaseHealthStatus(BaseModel):
     configured: bool
     auth_verification_mode: Literal["jwks_asymmetric", "hs256_secret", "unconfigured"]
     live_connectivity: Literal["connected", "unconfigured", "unreachable"]
+    schema_ready: bool | None = None
     detail: str
 
 

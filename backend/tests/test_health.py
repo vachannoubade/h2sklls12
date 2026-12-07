@@ -27,9 +27,10 @@ async def test_health_endpoint_returns_real_status_without_credentials() -> None
     data = body["data"]
     assert data["status"] == "ok"
     assert data["service"] == "MarketMate AI"
-    assert data["stage"] == "stage_00"
+    assert data["stage"] == "stage_01"
     assert data["supabase"]["configured"] is False
     assert data["supabase"]["live_connectivity"] == "unconfigured"
+    assert data["supabase"]["schema_ready"] is None
     assert data["ai"]["configured"] is False
     assert data["ai"]["mode"] == "fallback_only"
 

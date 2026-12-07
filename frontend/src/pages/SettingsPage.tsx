@@ -72,6 +72,19 @@ export function SettingsPage() {
           </div>
 
           <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <dt className="text-[#737373]">PostgreSQL RLS schema</dt>
+            <dd>
+              {health?.supabase.schema_ready === true ? (
+                <StatusBadge tone="accent">Migrations applied</StatusBadge>
+              ) : health?.supabase.schema_ready === false ? (
+                <StatusBadge tone="warning">Pending SQL Editor run</StatusBadge>
+              ) : (
+                <StatusBadge tone="neutral">Unknown</StatusBadge>
+              )}
+            </dd>
+          </div>
+
+          <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
             <dt className="text-[#737373]">Supabase frontend auth client</dt>
             <dd>
               <StatusBadge tone={supabaseFrontendReady ? "accent" : "warning"}>

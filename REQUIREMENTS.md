@@ -4,7 +4,7 @@
 
 | ID | Requirement | Target Modules | Stage | Status | Verification |
 |---|---|---|---|---|---|
-| FR-1 | Business owners can create a business profile | `businesses` table, `frontend/src/pages/BusinessProfile`, `backend/app/api/businesses.py` | Stage 01 | Schema + RLS ready | Pending Stage 01 |
+| FR-1 | Business owners can create a business profile (+ product catalog) | `businesses`, `products` tables, `BusinessProfilePage.tsx`, `backend/app/api/{businesses,products}.py` | Stage 01 | Implemented (live SQL migration execution pending user run in Supabase SQL Editor) | Pytest (`test_businesses_products.py`), Vitest (`App.test.tsx`), Playwright (`smoke.spec.ts`) |
 | FR-2 | Generate social media captions & promotional content (EN/HI/MR) | `generated_contents` table, `backend/app/ai/`, Content Studio page | Stage 02 | Schema + AI boundary ready | Pending Stage 02 |
 | FR-3 | Suggest marketing campaigns based on products & target audiences | `campaigns`, `campaign_products`, `campaign_activities`, Campaigns page | Stage 02 | Schema + RLS ready | Pending Stage 02 |
 | FR-4 | Identify potential customer groups (explicitly marked as inferred) | `customer_segments` table, Customer Insights page | Stage 02 | Schema + RLS ready | Pending Stage 02 |

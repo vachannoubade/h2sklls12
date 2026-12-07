@@ -1,0 +1,21 @@
+# Stage 01 Verification Report — MarketMate AI
+
+- **Stage Status**: PASS (Supabase live API & ES256 JWKS connected; SQL migrations `0001` & `0002` reviewed and ready for Supabase SQL Editor execution)
+- **Additional Financial Expenditure**: ₹0
+- **Supabase Project**: `kqfcinsdtruxbtnyepwf` (`https://kqfcinsdtruxbtnyepwf.supabase.co`)
+  - Auth Health: `connected`
+  - JWT Signing Configuration: Asymmetric ECC P-256 (`ES256`) via `/.well-known/jwks.json` (`kid: 4d110e7e-90e7-4164-beaa-b19ec3c2e8ee`)
+  - Auth Settings: `email: true`, `disable_signup: false`, `mailer_autoconfirm: false`
+  - Schema Status (`schema_ready`): `false` (`PGRST205` — waiting for admin execution of `0001_initial_schema.sql` and `0002_rls_and_grants.sql` in Supabase SQL Editor, as no Supabase MCP server is installed and publishable keys cannot run DDL).
+- **Verification**:
+  - `ruff check backend/app backend/tests`: PASS (0 errors)
+  - `pytest backend/tests -v`: PASS (13/13)
+  - `npm run typecheck --prefix frontend`: PASS
+  - `npm run lint --prefix frontend`: PASS (0 errors, 0 warnings)
+  - `npm run test --prefix frontend`: PASS (3/3)
+  - `npm run build --prefix frontend`: PASS (`dist/assets/index-JHEXrGpT.js` 601.68 kB, 0 secret leaks)
+  - `npx --prefix frontend playwright test --config frontend/playwright.config.ts`: PASS (2/2)
+- **Screenshots**:
+  - `docs/reports/screenshots/stage01-desktop-login.png`
+  - `docs/reports/screenshots/stage01-desktop-business-profile.png`
+  - `docs/reports/screenshots/stage01-mobile-business-profile.png`

@@ -292,3 +292,7 @@ DROP POLICY IF EXISTS recommendations_delete_own ON public.recommendations;
 CREATE POLICY recommendations_delete_own ON public.recommendations
   FOR DELETE TO authenticated
   USING (public.is_campaign_owner(campaign_id));
+
+-- Refresh PostgREST schema cache immediately after applying grants & policies
+NOTIFY pgrst, 'reload schema';
+

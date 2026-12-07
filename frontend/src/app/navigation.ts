@@ -33,10 +33,7 @@ export const NAV_ITEMS: NavItem[] = [
     path: "/business-profile",
     icon: Building2,
     section: "Workspace",
-    implemented: false,
-    plannedStage: "Stage 01",
-    description:
-      "Configure your business identity, location, target geography, monthly marketing budget in INR, and product catalog with unit costs.",
+    implemented: true,
   },
   {
     label: "Campaigns",

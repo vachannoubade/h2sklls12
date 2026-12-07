@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 import jwt
@@ -9,6 +10,11 @@ from app.middleware.error_handlers import AppError
 
 ASYMMETRIC_ALGS = {"ES256", "ES384", "RS256", "RS384", "RS512", "EdDSA"}
 SYMMETRIC_ALGS = {"HS256"}
+
+
+@lru_cache(maxsize=8)
+def _get_cached_jwks_client(jwks_url: str) -> PyJWKClient:
+    return PyJWKClient(jwks_url, cache_keys=True, lifespan=300)
 
 
 @dataclass(frozen=True)
@@ -27,13 +33,18 @@ class SupabaseTokenVerifier:
     Never accepts unsigned tokens or unverified payloads.
     """
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        jwks_client: PyJWKClient | None = None,
+    ) -> None:
         self._settings = settings
-        self._jwks_client: PyJWKClient | None = (
-            PyJWKClient(settings.supabase_effective_jwks_url, cache_keys=True, lifespan=300)
-            if settings.supabase_effective_jwks_url
-            else None
-        )
+        if jwks_client is not None:
+            self._jwks_client: PyJWKClient | None = jwks_client
+        elif settings.supabase_effective_jwks_url:
+            self._jwks_client = _get_cached_jwks_client(settings.supabase_effective_jwks_url)
+        else:
+            self._jwks_client = None
 
     def verify(self, token: str) -> AuthenticatedUser:
         if not token or token.count(".") != 2:

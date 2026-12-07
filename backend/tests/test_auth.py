@@ -74,3 +74,47 @@ async def test_protected_endpoint_accepts_valid_signed_token_and_rejects_expired
         )
         assert exp_res.status_code == 401
         assert exp_res.json()["error"]["code"] == "TOKEN_EXPIRED"
+
+
+def test_verifier_validates_es256_asymmetric_supabase_jwt() -> None:
+    from types import SimpleNamespace
+
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    from app.auth.verifier import SupabaseTokenVerifier
+
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    public_key = private_key.public_key()
+    issuer = "https://kqfcinsdtruxbtnyepwf.supabase.co/auth/v1"
+    now = datetime.now(UTC)
+
+    token = jwt.encode(
+        {
+            "sub": "22222222-2222-2222-2222-222222222222",
+            "email": "cafe@marketmate.in",
+            "role": "authenticated",
+            "aud": "authenticated",
+            "iss": issuer,
+            "exp": now + timedelta(minutes=20),
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "test-ec-kid"},
+    )
+
+    class StubJWKClient:
+        def get_signing_key_from_jwt(self, _jwt_token: str) -> object:
+            return SimpleNamespace(key=public_key)
+
+    settings = Settings(
+        _env_file=None,
+        supabase_url="https://kqfcinsdtruxbtnyepwf.supabase.co",
+        supabase_publishable_key="sb_publishable_test",
+    )
+    verifier = SupabaseTokenVerifier(settings, jwks_client=StubJWKClient())  # type: ignore[arg-type]
+    user = verifier.verify(token)
+
+    assert user.user_id == "22222222-2222-2222-2222-222222222222"
+    assert user.email == "cafe@marketmate.in"
+    assert user.role == "authenticated"
+    assert user.raw_token == token

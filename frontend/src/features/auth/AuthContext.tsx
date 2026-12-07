@@ -1,17 +1,29 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { isSupabaseFrontendConfigured, supabaseClient } from "@/lib/supabase";
 
 interface AuthContextValue {
   user: User | null;
   session: Session | null;
+  accessToken: string | null;
   loading: boolean;
   isConfigured: boolean;
+  sessionExpiredNotice: string | null;
+  clearSessionNotice: () => void;
+  notifySessionExpired: (message?: string) => Promise<void>;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signUp: (
     email: string,
     password: string,
   ) => Promise<{ error: string | null; requiresEmailVerification: boolean }>;
+  resendVerificationEmail: (email: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
 }
 
@@ -20,6 +32,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseFrontendConfigured);
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (!supabaseClient) {
@@ -43,15 +56,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       });
 
-    const { data: listener } = supabaseClient.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabaseClient.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
       setLoading(false);
+      if (event === "SIGNED_IN") {
+        setSessionExpiredNotice(null);
+      }
     });
 
     return () => {
       mounted = false;
       listener.subscription.unsubscribe();
     };
+  }, []);
+
+  const clearSessionNotice = useCallback(() => {
+    setSessionExpiredNotice(null);
+  }, []);
+
+  const notifySessionExpired = useCallback(async (message?: string) => {
+    setSessionExpiredNotice(
+      message ?? "Your session has expired. Please sign in again to continue.",
+    );
+    if (supabaseClient) {
+      await supabaseClient.auth.signOut();
+    }
+    setSession(null);
   }, []);
 
   const signIn = async (email: string, password: string) => {
@@ -62,6 +92,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
     }
     const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (!error) {
+      setSessionExpiredNotice(null);
+    }
     return { error: error ? error.message : null };
   };
 
@@ -83,11 +116,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   };
 
+  const resendVerificationEmail = async (email: string) => {
+    if (!supabaseClient) {
+      return { error: "Supabase authentication is not configured." };
+    }
+    const { error } = await supabaseClient.auth.resend({
+      type: "signup",
+      email,
+    });
+    return { error: error ? error.message : null };
+  };
+
   const signOut = async () => {
     if (!supabaseClient) {
       return;
     }
     await supabaseClient.auth.signOut();
+    setSession(null);
   };
 
   return (
@@ -95,10 +140,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user: session?.user ?? null,
         session,
+        accessToken: session?.access_token ?? null,
         loading,
         isConfigured: isSupabaseFrontendConfigured,
+        sessionExpiredNotice,
+        clearSessionNotice,
+        notifySessionExpired,
         signIn,
         signUp,
+        resendVerificationEmail,
         signOut,
       }}
     >

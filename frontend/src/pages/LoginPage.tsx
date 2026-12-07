@@ -1,22 +1,44 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { BrandMark } from "@/components/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/features/auth/AuthContext";
 
 export function LoginPage() {
-  const { signIn, isConfigured } = useAuth();
+  const {
+    user,
+    signIn,
+    resendVerificationEmail,
+    isConfigured,
+    sessionExpiredNotice,
+    clearSessionNotice,
+  } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTarget =
+    (location.state as { from?: string } | null)?.from ?? "/";
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resentNotice, setResentNotice] = useState<string | null>(null);
+
+  if (user) {
+    return <Navigate to={redirectTarget} replace />;
+  }
+
+  const isUnconfirmedError =
+    error !== null && /email not confirmed/i.test(error);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (submitting) return;
     setError(null);
+    setResentNotice(null);
+    clearSessionNotice();
 
     if (!email.trim() || !password) {
       setError("Please enter both your email address and password.");
@@ -32,7 +54,20 @@ export function LoginPage() {
       return;
     }
 
-    navigate("/");
+    navigate(redirectTarget, { replace: true });
+  };
+
+  const handleResend = async () => {
+    if (resending || !email.trim()) return;
+    setResending(true);
+    setResentNotice(null);
+    const result = await resendVerificationEmail(email.trim());
+    setResending(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    setResentNotice("Verification email sent. Check your inbox and spam folder.");
   };
 
   return (
@@ -63,12 +98,40 @@ export function LoginPage() {
             </div>
           )}
 
+          {sessionExpiredNotice && (
+            <div
+              role="status"
+              className="mb-4 rounded-md border border-[#FDE68A] bg-[#FEF3C7] px-3.5 py-2.5 text-xs text-[#92400E]"
+            >
+              {sessionExpiredNotice}
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"
-              className="mb-4 rounded-md border border-[#FECACA] bg-[#FEE2E2] px-3.5 py-2.5 text-xs text-[#991B1B]"
+              className="mb-4 rounded-md border border-[#FECACA] bg-[#FEE2E2] px-3.5 py-2.5 text-xs text-[#991B1B] space-y-2"
             >
-              {error}
+              <p>{error}</p>
+              {isUnconfirmedError && (
+                <button
+                  type="button"
+                  onClick={() => void handleResend()}
+                  disabled={resending}
+                  className="font-medium underline hover:no-underline cursor-pointer"
+                >
+                  {resending ? "Sending..." : "Resend verification email"}
+                </button>
+              )}
+            </div>
+          )}
+
+          {resentNotice && (
+            <div
+              role="status"
+              className="mb-4 rounded-md border border-[#C6DFCA] bg-[#EAF2EB] px-3.5 py-2.5 text-xs text-[#166534]"
+            >
+              {resentNotice}
             </div>
           )}
 
@@ -113,9 +176,13 @@ export function LoginPage() {
         </div>
 
         <div className="flex items-center justify-between text-xs text-[#737373]">
-          <Link to="/" className="hover:text-[#171717]">
-            ← Back to workspace
-          </Link>
+          {!isConfigured ? (
+            <Link to="/" className="hover:text-[#171717]">
+              ← Back to workspace
+            </Link>
+          ) : (
+            <span>MarketMate AI</span>
+          )}
           <span>
             New here?{" "}
             <Link to="/register" className="font-medium text-[#166534] hover:underline">

@@ -5,16 +5,24 @@ import { BrandMark } from "@/components/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { NAV_ITEMS, type NavItem } from "@/app/navigation";
 import { useAuth } from "@/features/auth/AuthContext";
+import { useBusiness } from "@/features/business/BusinessContext";
 import { useSystemHealth } from "@/hooks/useSystemHealth";
 import { cn } from "@/lib/utils";
 
 const SECTIONS: NavItem["section"][] = ["Workspace", "Marketing", "System"];
+
+const LANG_LABEL: Record<string, string> = {
+  en: "English",
+  hi: "Hindi",
+  mr: "Marathi",
+};
 
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
+  const { businesses, activeBusiness, selectBusiness } = useBusiness();
   const { health, loading: healthLoading, error: healthError } = useSystemHealth();
 
   const activeNav = NAV_ITEMS.find((item) => item.path === location.pathname) ?? NAV_ITEMS[0];
@@ -58,10 +66,36 @@ export function AppShell() {
           <p className="text-[11px] font-medium uppercase tracking-[0.04em] text-[#737373]">
             Workspace
           </p>
-          <p className="mt-0.5 truncate text-[13px] font-medium text-[#171717]">
-            No business profile yet
+          {businesses.length > 1 && activeBusiness ? (
+            <select
+              aria-label="Select business workspace"
+              value={activeBusiness.id}
+              onChange={(e) => selectBusiness(e.target.value)}
+              className="mt-1 w-full rounded border border-[#E5E7EB] bg-white px-2 py-1 text-xs font-medium text-[#171717] focus:border-[#166534] focus:outline-none"
+            >
+              {businesses.map((biz) => (
+                <option key={biz.id} value={biz.id}>
+                  {biz.name}
+                </option>
+              ))}
+            </select>
+          ) : activeBusiness ? (
+            <p className="mt-0.5 truncate text-[13px] font-medium text-[#171717]">
+              {activeBusiness.name}
+            </p>
+          ) : (
+            <Link
+              to="/business-profile"
+              className="mt-0.5 block truncate text-[13px] font-medium text-[#166534] hover:underline"
+            >
+              No business profile yet
+            </Link>
+          )}
+          <p className="mt-0.5 truncate text-[11px] text-[#737373]">
+            {activeBusiness
+              ? `${activeBusiness.industry} · INR · ${LANG_LABEL[activeBusiness.preferred_language] ?? "English"}`
+              : "INR · India · English"}
           </p>
-          <p className="text-[11px] text-[#737373]">INR · India · English</p>
         </div>
       </div>
 
@@ -173,7 +207,9 @@ export function AppShell() {
               <Menu className="h-4 w-4" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="hidden text-[#737373] sm:inline">MarketMate</span>
+              <span className="hidden text-[#737373] sm:inline">
+                {activeBusiness ? activeBusiness.name : "MarketMate"}
+              </span>
               <span className="hidden text-[#D4D4D4] sm:inline">/</span>
               <span className="truncate font-medium text-[#171717]">{activeNav.label}</span>
             </div>

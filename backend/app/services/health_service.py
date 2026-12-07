@@ -11,7 +11,7 @@ _START_TIME = time.monotonic()
 
 async def build_health_payload(settings: Settings) -> HealthPayload:
     supabase_client = SupabaseDataClient(settings)
-    live_connectivity, supabase_detail = await supabase_client.check_health()
+    live_connectivity, schema_ready, supabase_detail = await supabase_client.check_health()
 
     ai_provider = ConfigurableAIProvider(settings)
     ai_status = ai_provider.status()
@@ -23,13 +23,14 @@ async def build_health_payload(settings: Settings) -> HealthPayload:
         service=settings.app_name,
         version=settings.app_version,
         environment=settings.app_env,
-        stage="stage_00",
+        stage="stage_01",
         python_version=platform.python_version(),
         uptime_seconds=round(time.monotonic() - _START_TIME, 2),
         supabase=SupabaseHealthStatus(
             configured=settings.supabase_configured,
             auth_verification_mode=settings.auth_verification_mode,  # type: ignore[arg-type]
             live_connectivity=live_connectivity,  # type: ignore[arg-type]
+            schema_ready=schema_ready,
             detail=supabase_detail,
         ),
         ai=AIHealthStatus(

@@ -27,6 +27,7 @@ export interface SupabaseHealthStatus {
   configured: boolean;
   auth_verification_mode: "jwks_asymmetric" | "hs256_secret" | "unconfigured";
   live_connectivity: "connected" | "unconfigured" | "unreachable";
+  schema_ready?: boolean | null;
   detail: string;
 }
 
@@ -55,3 +56,60 @@ export interface AuthenticatedUserDTO {
   email: string | null;
   role: string;
 }
+
+export type SupportedLanguage = "en" | "hi" | "mr";
+
+export interface BusinessRecord {
+  id: string;
+  owner_id: string;
+  name: string;
+  industry: string;
+  description: string;
+  location: string;
+  target_geography: string;
+  business_goal: string;
+  marketing_budget_paise: number;
+  preferred_language: SupportedLanguage;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BusinessCreatePayload {
+  name: string;
+  industry: string;
+  description: string;
+  location: string;
+  target_geography: string;
+  business_goal: string;
+  marketing_budget_paise: number;
+  preferred_language: SupportedLanguage;
+}
+
+export type BusinessUpdatePayload = Partial<BusinessCreatePayload>;
+
+export interface ProductRecord {
+  id: string;
+  business_id: string;
+  name: string;
+  description: string;
+  category: string;
+  selling_price_paise: number;
+  variable_cost_paise: number;
+  is_active: boolean;
+  unit_gross_profit_paise: number;
+  unit_gross_margin_pct: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductCreatePayload {
+  business_id: string;
+  name: string;
+  description: string;
+  category: string;
+  selling_price_paise: number;
+  variable_cost_paise: number;
+  is_active: boolean;
+}
+
+export type ProductUpdatePayload = Partial<Omit<ProductCreatePayload, "business_id">>;

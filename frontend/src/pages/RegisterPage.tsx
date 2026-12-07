@@ -1,19 +1,24 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { BrandMark } from "@/components/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/features/auth/AuthContext";
 
 export function RegisterPage() {
-  const { signUp, isConfigured } = useAuth();
+  const { user, signUp, resendVerificationEmail, isConfigured } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
+
+  if (user) {
+    return <Navigate to="/business-profile" replace />;
+  }
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -50,7 +55,19 @@ export function RegisterPage() {
       return;
     }
 
-    navigate("/");
+    navigate("/business-profile", { replace: true });
+  };
+
+  const handleResend = async () => {
+    if (resending || !email.trim()) return;
+    setResending(true);
+    const result = await resendVerificationEmail(email.trim());
+    setResending(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    setVerificationNotice("Verification email resent. Please check your inbox.");
   };
 
   return (
@@ -93,9 +110,22 @@ export function RegisterPage() {
           {verificationNotice && (
             <div
               role="status"
-              className="mb-4 rounded-md border border-[#C6DFCA] bg-[#EAF2EB] px-3.5 py-2.5 text-xs text-[#166534]"
+              className="mb-4 rounded-md border border-[#C6DFCA] bg-[#EAF2EB] px-3.5 py-2.5 text-xs text-[#166534] space-y-2"
             >
-              {verificationNotice}
+              <p>{verificationNotice}</p>
+              <div className="flex items-center justify-between pt-1">
+                <button
+                  type="button"
+                  onClick={() => void handleResend()}
+                  disabled={resending}
+                  className="font-medium underline hover:no-underline cursor-pointer"
+                >
+                  {resending ? "Resending..." : "Resend email"}
+                </button>
+                <Link to="/login" className="font-medium underline hover:no-underline">
+                  Go to sign in →
+                </Link>
+              </div>
             </div>
           )}
 
@@ -161,9 +191,13 @@ export function RegisterPage() {
         </div>
 
         <div className="flex items-center justify-between text-xs text-[#737373]">
-          <Link to="/" className="hover:text-[#171717]">
-            ← Back to workspace
-          </Link>
+          {!isConfigured ? (
+            <Link to="/" className="hover:text-[#171717]">
+              ← Back to workspace
+            </Link>
+          ) : (
+            <span>MarketMate AI</span>
+          )}
           <span>
             Already registered?{" "}
             <Link to="/login" className="font-medium text-[#166534] hover:underline">
