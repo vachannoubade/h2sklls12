@@ -245,6 +245,169 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
             assert dashboard["summary"]["excluded_demo_count"] == 0
             assert dashboard["summary"]["total_attributed_revenue_paise"] == 9000
 
+            # 5b. Live profit-protected offer simulation, unsafe rejection, and safe save
+            safe_sim = _data(
+                await client.post(
+                    "/api/offers/simulate",
+                    headers=headers_a,
+                    json={
+                        "product_id": created_product_id,
+                        "discount_basis_points": 1000,
+                        "target_min_margin_basis_points": 2000,
+                    },
+                )
+            )
+            assert safe_sim["is_safe_to_save"] is True
+            assert safe_sim["final_price_paise"] == 9000
+
+            unsafe_offer = await client.post(
+                "/api/offers",
+                headers=headers_a,
+                json={
+                    "business_id": created_business_id,
+                    "campaign_id": created_campaign_id,
+                    "product_id": created_product_id,
+                    "offer_type": "percentage_discount",
+                    "discount_basis_points": 7500,
+                    "target_min_margin_basis_points": 2000,
+                },
+            )
+            assert unsafe_offer.status_code == 422
+
+            saved_offer = _data(
+                await client.post(
+                    "/api/offers",
+                    headers=headers_a,
+                    json={
+                        "business_id": created_business_id,
+                        "campaign_id": created_campaign_id,
+                        "product_id": created_product_id,
+                        "offer_type": "percentage_discount",
+                        "discount_basis_points": 1000,
+                        "target_min_margin_basis_points": 2000,
+                    },
+                )
+            )
+            assert saved_offer["final_price_paise"] == 9000
+
+            # 5c. First-party tracking link, public promo page, deduped visit, CTA click vs confirmed redemption
+            tracking_link = _data(
+                await client.post(
+                    "/api/tracking/links",
+                    headers=headers_a,
+                    json={
+                        "business_id": created_business_id,
+                        "campaign_id": created_campaign_id,
+                        "offer_id": saved_offer["id"],
+                        "channel": "QR Poster",
+                        "headline": "Live Verification 10% Cold Coffee Offer",
+                        "description": "Isolated live verification promo link.",
+                        "cta_label": "Message on WhatsApp",
+                        "cta_type": "whatsapp",
+                        "destination_url": "https://wa.me/919999999999",
+                        "promo_code": "LIVE10",
+                    },
+                )
+            )
+            created_link_id = str(tracking_link["id"])
+            created_slug = str(tracking_link["slug"])
+
+            promo_page = _data(await client.get(f"/api/public/promo/{created_slug}"))
+            assert promo_page["slug"] == created_slug
+            assert promo_page["promo_code"] == "LIVE10"
+            assert "variable_cost_paise" not in promo_page
+            assert "owner_id" not in promo_page
+
+            visit_1 = _data(
+                await client.post(
+                    f"/api/public/promo/{created_slug}/events",
+                    headers={"User-Agent": "Mozilla/5.0 MarketMateLiveTest/1.0"},
+                    json={
+                        "event_type": "page_visit",
+                        "visitor_session_id": f"live_sess_{os.getpid()}_a",
+                        "referrer_domain": "https://instagram.com",
+                    },
+                )
+            )
+            assert visit_1["recorded"] is True
+            assert visit_1["deduplicated"] is False
+
+            visit_dup = _data(
+                await client.post(
+                    f"/api/public/promo/{created_slug}/events",
+                    headers={"User-Agent": "Mozilla/5.0 MarketMateLiveTest/1.0"},
+                    json={
+                        "event_type": "page_visit",
+                        "visitor_session_id": f"live_sess_{os.getpid()}_a",
+                        "referrer_domain": "instagram.com",
+                    },
+                )
+            )
+            assert visit_dup["recorded"] is False
+            assert visit_dup["deduplicated"] is True
+
+            cta_click = _data(
+                await client.post(
+                    f"/api/public/promo/{created_slug}/events",
+                    headers={"User-Agent": "Mozilla/5.0 MarketMateLiveTest/1.0"},
+                    json={
+                        "event_type": "cta_click",
+                        "visitor_session_id": f"live_sess_{os.getpid()}_a",
+                        "referrer_domain": "",
+                    },
+                )
+            )
+            assert cta_click["recorded"] is True
+
+            pre_funnel = _data(
+                await client.get(
+                    "/api/tracking/summary",
+                    headers=headers_a,
+                    params={"business_id": created_business_id, "campaign_id": created_campaign_id},
+                )
+            )
+            assert pre_funnel["page_visits"] == 1
+            assert pre_funnel["cta_clicks"] == 1
+            assert pre_funnel["confirmed_redemptions"] == 0
+
+            redemption = _data(
+                await client.post(
+                    "/api/tracking/redemptions",
+                    headers=headers_a,
+                    json={
+                        "business_id": created_business_id,
+                        "campaign_id": created_campaign_id,
+                        "link_id": created_link_id,
+                        "product_id": created_product_id,
+                        "quantity": 1,
+                        "sale_amount_paise": 9000,
+                        "redemption_code": "LIVE10",
+                        "notes": "Live test confirmed checkout",
+                    },
+                )
+            )
+            assert redemption["unit_cost_snapshot_paise"] == 4000
+
+            post_funnel = _data(
+                await client.get(
+                    "/api/tracking/summary",
+                    headers=headers_a,
+                    params={"business_id": created_business_id, "campaign_id": created_campaign_id},
+                )
+            )
+            assert post_funnel["confirmed_redemptions"] == 1
+            assert post_funnel["confirmed_revenue_paise"] == 9000
+            assert post_funnel["confirmed_contribution_paise"] == 5000
+
+            # 5d. Recommendations persistence
+            saved_recs = _data(
+                await client.post(
+                    f"/api/recommendations/save/{created_campaign_id}",
+                    headers=headers_a,
+                )
+            )
+            assert len(saved_recs) >= 1
+
             # 6. Cross-user RLS, when a second live account is supplied.
             if token_b is not None:
                 headers_b = {"Authorization": f"Bearer {token_b}"}
@@ -256,11 +419,21 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
                     headers=headers_b,
                     params={"business_id": created_business_id},
                 )
+                denied_tracking = await client.get(
+                    "/api/tracking/summary",
+                    headers=headers_b,
+                    params={"business_id": created_business_id},
+                )
+                denied_link_del = await client.delete(
+                    f"/api/tracking/links/{created_link_id}", headers=headers_b
+                )
                 denied_campaign = await client.delete(
                     f"/api/campaigns/{created_campaign_id}", headers=headers_b
                 )
                 assert denied_business.status_code == 404
                 assert denied_dashboard.status_code == 404
+                assert denied_tracking.status_code == 404
+                assert denied_link_del.status_code == 404
                 assert denied_campaign.status_code == 404
         finally:
             # Best-effort cleanup of only the records this test created.

@@ -106,7 +106,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         requiresEmailVerification: false,
       };
     }
-    const { data, error } = await supabaseClient.auth.signUp({ email, password });
+    const { data, error } = await supabaseClient.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: `${window.location.origin}/login` },
+    });
     if (error) {
       return { error: error.message, requiresEmailVerification: false };
     }
@@ -123,6 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabaseClient.auth.resend({
       type: "signup",
       email,
+      options: { emailRedirectTo: `${window.location.origin}/login` },
     });
     return { error: error ? error.message : null };
   };
