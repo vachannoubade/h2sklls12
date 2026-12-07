@@ -42,7 +42,7 @@ class ConfigurableAIProvider:
 
     @property
     def model_name(self) -> str:
-        return self._settings.ai_model.strip() or "gemini-2.5-flash"
+        return self._settings.ai_model.strip() or "gemini-3.5-flash-lite"
 
     def is_configured(self) -> bool:
         return self._settings.ai_configured
@@ -53,10 +53,11 @@ class ConfigurableAIProvider:
                 configured=True,
                 provider=self.provider_name,
                 model=self.model_name,
-                mode="live_ready",
+                mode="configured_unverified",
                 detail=(
-                    f"{self.provider_name} ({self.model_name}) credentials configured; "
-                    "live generation activates in Stage 02."
+                    f"{self.provider_name} ({self.model_name}) credentials are configured. "
+                    "Configuration alone is not proof of live API readiness; a successful "
+                    "generation response is required before claiming live AI availability."
                 ),
             )
         return AIProviderStatus(

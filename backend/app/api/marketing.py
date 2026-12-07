@@ -102,6 +102,20 @@ async def update_campaign(
     )
 
 
+@router.delete("/campaigns/{campaign_id}", response_model=ApiSuccess[dict[str, str]])
+async def delete_campaign(
+    campaign_id: UUID,
+    request: Request,
+    user: AuthenticatedUser = Depends(get_current_user),
+    service: MarketingService = Depends(get_marketing_service),
+) -> ApiSuccess[dict[str, str]]:
+    await service.delete_campaign(user, campaign_id)
+    return ApiSuccess(
+        data={"deleted_campaign_id": str(campaign_id)},
+        meta=ResponseMeta(request_id=get_request_id(request)),
+    )
+
+
 @router.get("/customer-segments", response_model=ApiSuccess[list[CustomerSegmentResponse]])
 async def list_customer_segments(
     request: Request,

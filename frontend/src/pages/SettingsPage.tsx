@@ -36,19 +36,45 @@ export function SettingsPage() {
 
         <dl className="divide-y divide-[#E5E7EB] px-5 text-sm">
           <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <dt className="text-[#737373]">Backend API status</dt>
-            <dd className="font-medium text-[#171717]">
+            <dt className="text-[#737373]">Application readiness</dt>
+            <dd className="flex flex-wrap items-center gap-2">
               {loading ? (
                 <StatusBadge tone="neutral">Loading</StatusBadge>
               ) : health ? (
-                <StatusBadge tone={health.status === "ok" ? "accent" : "warning"}>
-                  {health.status.toUpperCase()} · {health.version}
-                </StatusBadge>
+                <>
+                  <StatusBadge
+                    tone={
+                      health.readiness === "ready"
+                        ? "accent"
+                        : health.readiness === "blocked"
+                          ? "error"
+                          : "warning"
+                    }
+                  >
+                    {health.readiness.toUpperCase()}
+                  </StatusBadge>
+                  <span className="text-xs text-[#737373]">
+                    API liveness: {health.status.toUpperCase()} · {health.version}
+                  </span>
+                </>
               ) : (
                 <StatusBadge tone="error">Unreachable</StatusBadge>
               )}
             </dd>
           </div>
+
+          {health && health.readiness !== "ready" && health.readiness_reasons.length > 0 && (
+            <div className="py-3">
+              <dt className="text-[#737373]">Readiness blockers</dt>
+              <dd className="mt-1.5 space-y-1">
+                {health.readiness_reasons.map((reason) => (
+                  <p key={reason} className="text-xs text-[#92400E]">
+                    {reason}
+                  </p>
+                ))}
+              </dd>
+            </div>
+          )}
 
           <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
             <dt className="text-[#737373]">Python runtime</dt>
@@ -75,13 +101,24 @@ export function SettingsPage() {
 
           <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
             <dt className="text-[#737373]">PostgreSQL RLS schema</dt>
-            <dd>
+            <dd className="flex flex-wrap items-center gap-2">
               {health?.supabase.schema_ready === true ? (
-                <StatusBadge tone="accent">Migrations applied</StatusBadge>
+                <StatusBadge tone="accent">
+                  Migrations applied{health.supabase.schema_version ? ` (v${health.supabase.schema_version})` : ""}
+                </StatusBadge>
               ) : health?.supabase.schema_ready === false ? (
                 <StatusBadge tone="warning">Pending SQL Editor run</StatusBadge>
               ) : (
-                <StatusBadge tone="neutral">Unknown</StatusBadge>
+                <StatusBadge tone="neutral">
+                  {health?.supabase.schema_status === "unverified"
+                    ? "Unverified (probe rejected)"
+                    : "Unknown"}
+                </StatusBadge>
+              )}
+              {health?.supabase.authenticated_crud && (
+                <span className="text-xs text-[#737373]">
+                  Authenticated CRUD: {health.supabase.authenticated_crud}
+                </span>
               )}
             </dd>
           </div>
@@ -101,8 +138,8 @@ export function SettingsPage() {
               <span className="text-xs font-medium text-[#171717]">
                 {health ? `${health.ai.provider} / ${health.ai.model}` : "—"}
               </span>
-              <StatusBadge tone={health?.ai.configured ? "accent" : "neutral"}>
-                {health?.ai.configured ? "live_ready" : "fallback_only"}
+              <StatusBadge tone={health?.ai.configured ? "warning" : "neutral"}>
+                {health?.ai.mode ?? "fallback_only"}
               </StatusBadge>
             </dd>
           </div>

@@ -120,17 +120,22 @@ describe("Stage 01 frontend auth, onboarding, and catalog", () => {
               ok: true,
               data: {
                 status: "ok",
+                readiness: "degraded",
+                readiness_reasons: ["Gemini is not configured; deterministic fallback is active."],
                 service: "MarketMate AI",
                 version: "0.2.0-stage01",
                 environment: "test",
-                stage: "stage_01",
+                stage: "stage_07_hardening",
                 python_version: "3.14.6",
                 uptime_seconds: 2.1,
                 supabase: {
                   configured: true,
                   auth_verification_mode: "jwks_asymmetric",
                   live_connectivity: "connected",
+                  schema_status: "ready",
                   schema_ready: true,
+                  schema_version: "0003",
+                  authenticated_crud: "verified",
                   detail: "Connected.",
                 },
                 ai: {

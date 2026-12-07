@@ -9,17 +9,28 @@ class MarketingRepository:
     def __init__(self, db: SupabaseDataClient) -> None:
         self._db = db
 
+    async def save_campaign_bundle(
+        self, user: AuthenticatedUser, bundle: dict[str, Any]
+    ) -> dict[str, Any]:
+        result = await self._db.call_rpc_as_user(
+            user=user,
+            function_name="save_campaign_bundle",
+            payload={"p_bundle": bundle},
+        )
+        if not isinstance(result, dict):
+            raise TypeError("save_campaign_bundle returned an unexpected payload")
+        return result
+
     async def list_campaigns(
         self, user: AuthenticatedUser, business_id: UUID
     ) -> list[dict[str, Any]]:
-        rows = await self._db.request_as_user(
+        rows = await self._db.request_all_as_user(
             user=user,
-            method="GET",
             table="campaigns",
             params={
                 "select": "*",
                 "business_id": f"eq.{business_id}",
-                "order": "created_at.desc",
+                "order": "created_at.desc,id.asc",
             },
         )
         return list(rows or [])
@@ -84,11 +95,14 @@ class MarketingRepository:
     async def list_campaign_products(
         self, user: AuthenticatedUser, business_id: UUID
     ) -> list[dict[str, Any]]:
-        rows = await self._db.request_as_user(
+        rows = await self._db.request_all_as_user(
             user=user,
-            method="GET",
             table="campaign_products",
-            params={"select": "*", "business_id": f"eq.{business_id}"},
+            params={
+                "select": "*",
+                "business_id": f"eq.{business_id}",
+                "order": "campaign_id.asc,product_id.asc",
+            },
         )
         return list(rows or [])
 
@@ -111,14 +125,13 @@ class MarketingRepository:
         if not campaign_ids:
             return []
         in_clause = ",".join(campaign_ids)
-        rows = await self._db.request_as_user(
+        rows = await self._db.request_all_as_user(
             user=user,
-            method="GET",
             table="campaign_activities",
             params={
                 "select": "*",
                 "campaign_id": f"in.({in_clause})",
-                "order": "scheduled_date.asc",
+                "order": "scheduled_date.asc,id.asc",
             },
         )
         return list(rows or [])
@@ -139,14 +152,13 @@ class MarketingRepository:
     async def list_segments(
         self, user: AuthenticatedUser, business_id: UUID
     ) -> list[dict[str, Any]]:
-        rows = await self._db.request_as_user(
+        rows = await self._db.request_all_as_user(
             user=user,
-            method="GET",
             table="customer_segments",
             params={
                 "select": "*",
                 "business_id": f"eq.{business_id}",
-                "order": "created_at.desc",
+                "order": "created_at.desc,id.asc",
             },
         )
         return list(rows or [])
@@ -173,13 +185,12 @@ class MarketingRepository:
         params: dict[str, str] = {
             "select": "*",
             "business_id": f"eq.{business_id}",
-            "order": "created_at.desc",
+            "order": "created_at.desc,id.asc",
         }
         if campaign_id is not None:
             params["campaign_id"] = f"eq.{campaign_id}"
-        rows = await self._db.request_as_user(
+        rows = await self._db.request_all_as_user(
             user=user,
-            method="GET",
             table="generated_contents",
             params=params,
         )

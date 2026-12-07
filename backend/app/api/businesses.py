@@ -82,3 +82,17 @@ async def update_business(
         data=updated,
         meta=ResponseMeta(request_id=get_request_id(request)),
     )
+
+
+@router.delete("/{business_id}", response_model=ApiSuccess[dict[str, str]])
+async def delete_business(
+    business_id: UUID,
+    request: Request,
+    user: AuthenticatedUser = Depends(get_current_user),
+    service: BusinessService = Depends(get_business_service),
+) -> ApiSuccess[dict[str, str]]:
+    await service.delete_business(user, business_id)
+    return ApiSuccess(
+        data={"deleted_business_id": str(business_id)},
+        meta=ResponseMeta(request_id=get_request_id(request)),
+    )

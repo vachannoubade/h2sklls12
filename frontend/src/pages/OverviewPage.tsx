@@ -61,7 +61,7 @@ export function OverviewPage() {
     const controller = new AbortController();
     setLoadingDash(true);
     Promise.all([
-      fetchAnalyticsDashboard(accessToken, activeBusiness.id, undefined, controller.signal),
+      fetchAnalyticsDashboard(accessToken, activeBusiness.id, undefined, true, controller.signal),
       listCampaigns(accessToken, activeBusiness.id, controller.signal),
     ])
       .then(([dashData, campData]) => {
@@ -180,7 +180,10 @@ export function OverviewPage() {
                 <code className="font-mono font-semibold">kqfcinsdtruxbtnyepwf</code> and execute{" "}
                 <code className="font-mono">supabase/migrations/0001_initial_schema.sql</code>{" "}
                 followed by{" "}
-                <code className="font-mono">supabase/migrations/0002_rls_and_grants.sql</code>.
+                <code className="font-mono">supabase/migrations/0002_rls_and_grants.sql</code>{" "}
+                followed by{" "}
+                <code className="font-mono">supabase/migrations/0003_atomic_campaign_bundle.sql</code>
+                .
               </p>
               <Button
                 type="button"
@@ -508,17 +511,28 @@ export function OverviewPage() {
             </span>
             <StatusBadge
               tone={
-                health?.supabase.live_connectivity === "connected" &&
-                health?.supabase.schema_ready !== false
-                  ? "accent"
+                health?.supabase.schema_ready === true
+                  ? health.supabase.authenticated_crud === "verified"
+                    ? "accent"
+                    : "neutral"
                   : "warning"
               }
             >
-              {health?.supabase.live_connectivity !== "connected"
-                ? "Unconfigured"
-                : health.supabase.schema_ready === false
-                  ? "Migrations pending"
-                  : "RLS active"}
+              {!health
+                ? "Unknown"
+                : health.supabase.live_connectivity === "unconfigured"
+                  ? "Not configured"
+                  : health.supabase.live_connectivity === "invalid_credentials"
+                    ? "Invalid key"
+                    : health.supabase.live_connectivity === "unreachable"
+                      ? "Unreachable"
+                      : health.supabase.schema_ready === false
+                        ? "Migrations pending"
+                        : health.supabase.schema_ready === true
+                          ? health.supabase.authenticated_crud === "verified"
+                            ? "RLS verified"
+                            : "Schema ready"
+                          : "Schema unverified"}
             </StatusBadge>
           </div>
 
@@ -527,11 +541,20 @@ export function OverviewPage() {
               <Cpu className="h-4 w-4 text-[#525252]" />
               {health ? `${health.ai.provider} (${health.ai.model})` : "AI Engine"}
             </span>
-            <StatusBadge tone={health?.ai.configured ? "accent" : "neutral"}>
-              {health?.ai.configured ? "Live AI ready" : "Deterministic fallback"}
+            <StatusBadge tone={health?.ai.configured ? "warning" : "neutral"}>
+              {health?.ai.configured ? "Configured (unverified)" : "Deterministic fallback"}
             </StatusBadge>
           </div>
         </div>
+
+        {health && health.readiness !== "ready" && (
+          <p className="text-[11px] text-[#737373]">
+            Integration readiness: <strong>{health.readiness}</strong>
+            {health.readiness_reasons.length > 0
+              ? ` — ${health.readiness_reasons.join(" ")}`
+              : ""}
+          </p>
+        )}
       </section>
     </div>
   );

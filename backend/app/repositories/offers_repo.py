@@ -27,13 +27,12 @@ class OffersRepository:
         params: dict[str, str] = {
             "select": "*",
             "business_id": f"eq.{business_id}",
-            "order": "created_at.desc",
+            "order": "created_at.desc,id.asc",
         }
         if campaign_id is not None:
             params["campaign_id"] = f"eq.{campaign_id}"
-        rows = await self._db.request_as_user(
+        rows = await self._db.request_all_as_user(
             user=user,
-            method="GET",
             table="offers",
             params=params,
         )

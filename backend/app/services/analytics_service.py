@@ -1,3 +1,4 @@
+from asyncio import gather
 from uuid import UUID
 
 from app.analytics.engine import compute_analytics_bundle
@@ -87,6 +88,7 @@ class AnalyticsService:
         user: AuthenticatedUser,
         business_id: UUID,
         campaign_id: UUID | None = None,
+        include_demo: bool = False,
     ) -> AnalyticsDashboardResponse:
         business = await self._businesses.get_by_id(user, business_id)
         if not business:
@@ -96,10 +98,11 @@ class AnalyticsService:
                 status_code=404,
             )
 
-        products = await self._products.list_for_business(user, business_id)
+        products, campaigns = await gather(
+            self._products.list_for_business(user, business_id),
+            self._marketing.list_campaigns(user, business_id),
+        )
         active_products_count = sum(1 for p in products if p.get("is_active"))
-
-        campaigns = await self._marketing.list_campaigns(user, business_id)
         saved_campaigns_count = len(campaigns)
         active_campaigns_count = sum(1 for c in campaigns if c.get("status") == "active")
 
@@ -115,15 +118,26 @@ class AnalyticsService:
         else:
             target_camp_ids = owned_camp_ids
 
-        raw_records = await self._analytics.list_performance_for_campaigns(user, target_camp_ids)
+        all_records = await self._analytics.list_performance_for_campaigns(
+            user, target_camp_ids
+        )
+        demo_records = [r for r in all_records if r.get("data_source") == "demo"]
+        selected_records = all_records if include_demo else [
+            r for r in all_records if r.get("data_source") != "demo"
+        ]
+        excluded_demo_count = 0 if include_demo else len(demo_records)
+        data_scope = "include_demo" if include_demo else "genuine_only"
+
         summary, daily_series, platform_series, recommendations = compute_analytics_bundle(
-            records=raw_records,
+            records=selected_records,
             campaign_id=campaign_id,
+            excluded_demo_count=excluded_demo_count,
         )
 
         return AnalyticsDashboardResponse(
             business_id=business_id,
             campaign_id=campaign_id,
+            data_scope=data_scope,  # type: ignore[arg-type]
             active_products_count=active_products_count,
             saved_campaigns_count=saved_campaigns_count,
             active_campaigns_count=active_campaigns_count,
@@ -131,11 +145,14 @@ class AnalyticsService:
             daily_series=daily_series,
             platform_series=platform_series,
             recommendations=recommendations,
-            records=[PerformanceRecordResponse.model_validate(r) for r in raw_records],
+            records=[PerformanceRecordResponse.model_validate(r) for r in selected_records],
         )
 
     async def persist_campaign_recommendations(
-        self, user: AuthenticatedUser, campaign_id: UUID
+        self,
+        user: AuthenticatedUser,
+        campaign_id: UUID,
+        include_demo: bool = False,
     ) -> list[RecommendationItem]:
         campaign = await self._marketing.get_campaign(user, campaign_id)
         if not campaign:
@@ -144,14 +161,29 @@ class AnalyticsService:
                 message="Campaign not found or inaccessible.",
                 status_code=404,
             )
-        raw_records = await self._analytics.list_performance_for_campaigns(user, [str(campaign_id)])
-        _, _, _, recs = compute_analytics_bundle(raw_records, campaign_id=campaign_id)
+        all_records = await self._analytics.list_performance_for_campaigns(
+            user, [str(campaign_id)]
+        )
+        selected_records = all_records if include_demo else [
+            r for r in all_records if r.get("data_source") != "demo"
+        ]
+        excluded_demo_count = 0 if include_demo else len(all_records) - len(selected_records)
+        data_scope = "include_demo" if include_demo else "genuine_only"
+        _, _, _, recs = compute_analytics_bundle(
+            selected_records,
+            campaign_id=campaign_id,
+            excluded_demo_count=excluded_demo_count,
+        )
         saved_rows = await self._analytics.create_recommendations(
             user=user,
             records=[
                 {
                     "campaign_id": str(campaign_id),
-                    "supporting_metrics": r.supporting_metrics,
+                    "supporting_metrics": {
+                        **r.supporting_metrics,
+                        "data_scope": data_scope,
+                        "record_count": len(selected_records),
+                    },
                     "observation": r.observation,
                     "suggested_action": r.suggested_action,
                     "rationale": r.rationale,

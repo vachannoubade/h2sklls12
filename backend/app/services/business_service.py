@@ -55,3 +55,12 @@ class BusinessService:
                 status_code=404,
             )
         return BusinessResponse.model_validate(updated)
+
+    async def delete_business(self, user: AuthenticatedUser, business_id: UUID) -> None:
+        deleted = await self._repo.delete(user, business_id)
+        if not deleted:
+            raise AppError(
+                code="BUSINESS_NOT_FOUND",
+                message="Business workspace not found or you do not have permission to delete it.",
+                status_code=404,
+            )

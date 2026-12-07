@@ -120,7 +120,7 @@ class FullInMemorySupabase(SupabaseDataClient):
         if method == "GET":
             rows = [r for r in self.tables[table] if is_visible(r)]
             for k, v in params.items():
-                if k in ("select", "order", "limit"):
+                if k in ("select", "order", "limit", "offset"):
                     continue
                 if v.startswith("eq."):
                     val = v.removeprefix("eq.")
@@ -131,7 +131,9 @@ class FullInMemorySupabase(SupabaseDataClient):
                 elif v.startswith("in.(") and v.endswith(")"):
                     allowed = set(v[4:-1].split(","))
                     rows = [r for r in rows if str(r.get(k)) in allowed]
-            return rows
+            offset = int(params.get("offset", "0"))
+            limit = int(params.get("limit", "1000"))
+            return rows[offset : offset + limit]
 
         if method == "PATCH":
             assert isinstance(json_body, dict)
@@ -157,6 +159,116 @@ class FullInMemorySupabase(SupabaseDataClient):
             return deleted
 
         return []
+
+    async def call_rpc_as_user(
+        self,
+        user: AuthenticatedUser,
+        function_name: str,
+        payload: dict[str, Any],
+    ) -> Any:
+        """Emulate the PostgreSQL save_campaign_bundle transaction.
+
+        The real function runs every insert in one transaction under RLS. This
+        fake snapshots the tables, validates ownership like the SQL function and
+        restores the snapshot if any child insert fails.
+        """
+        if function_name != "save_campaign_bundle":
+            raise AppError(
+                code="RPC_NOT_FOUND", message="Unknown function", status_code=404
+            )
+        bundle = payload["p_bundle"]
+        snapshot = {name: [dict(row) for row in rows] for name, rows in self.tables.items()}
+        try:
+            biz_id = str(bundle["business_id"])
+            business = next(
+                (
+                    b
+                    for b in self.tables["businesses"]
+                    if b["id"] == biz_id and b["owner_id"] == user.user_id
+                ),
+                None,
+            )
+            if business is None:
+                raise AppError(
+                    code="RECORD_NOT_FOUND", message="Business not found", status_code=404
+                )
+
+            product_ids = list(dict.fromkeys(str(pid) for pid in bundle["product_ids"]))
+            owned_products = {
+                p["id"]
+                for p in self.tables["products"]
+                if p["business_id"] == biz_id
+            }
+            if not product_ids or any(pid not in owned_products for pid in product_ids):
+                raise AppError(
+                    code="VALIDATION_ERROR",
+                    message="Selected products do not belong to this business.",
+                    status_code=422,
+                )
+
+            campaign_rows = await self.request_as_user(
+                user=user,
+                method="POST",
+                table="campaigns",
+                json_body={**bundle["campaign"], "business_id": biz_id},
+            )
+            campaign = campaign_rows[0]
+
+            await self.request_as_user(
+                user=user,
+                method="POST",
+                table="campaign_products",
+                json_body=[
+                    {
+                        "campaign_id": campaign["id"],
+                        "product_id": pid,
+                        "business_id": biz_id,
+                    }
+                    for pid in product_ids
+                ],
+            )
+            await self.request_as_user(
+                user=user,
+                method="POST",
+                table="campaign_activities",
+                json_body=[
+                    {**activity, "campaign_id": campaign["id"]}
+                    for activity in bundle.get("activities", [])
+                ],
+            )
+            await self.request_as_user(
+                user=user,
+                method="POST",
+                table="customer_segments",
+                json_body=[
+                    {**segment, "business_id": biz_id}
+                    for segment in bundle.get("segments", [])
+                ],
+            )
+            await self.request_as_user(
+                user=user,
+                method="POST",
+                table="generated_contents",
+                json_body=[
+                    {**content, "business_id": biz_id, "campaign_id": campaign["id"]}
+                    for content in bundle.get("contents", [])
+                ],
+            )
+
+            activities = [
+                a
+                for a in self.tables["campaign_activities"]
+                if a["campaign_id"] == campaign["id"]
+            ]
+            activities.sort(key=lambda a: (a["scheduled_date"], a.get("created_at", "")))
+            return {
+                "campaign": campaign,
+                "product_ids": product_ids,
+                "activities": activities,
+            }
+        except Exception:
+            self.tables = snapshot
+            raise
 
 
 def test_smart_offers_profit_protection_math_and_edge_cases() -> None:
@@ -274,9 +386,13 @@ async def test_full_closed_loop_api_and_transactional_rollback() -> None:
         assert len(preview["segments"]) == 3
         assert any(c["language"] == "mr" for c in preview["contents"])
 
-        # 3. Verify compensating rollback if child activity insert fails
+        # 3. Verify the database transaction rolls the whole bundle back if a
+        # child insert fails (no campaign, links, segments or content survive).
         db.fail_table = "campaign_activities"
         before_count = len(db.tables["campaigns"])
+        before_links = len(db.tables["campaign_products"])
+        before_segments = len(db.tables["customer_segments"])
+        before_contents = len(db.tables["generated_contents"])
         fail_save = await client.post(
             "/api/campaigns",
             headers=headers_a,
@@ -300,6 +416,9 @@ async def test_full_closed_loop_api_and_transactional_rollback() -> None:
         )
         assert fail_save.status_code == 502
         assert len(db.tables["campaigns"]) == before_count
+        assert len(db.tables["campaign_products"]) == before_links
+        assert len(db.tables["customer_segments"]) == before_segments
+        assert len(db.tables["generated_contents"]) == before_contents
         db.fail_table = None
 
         # 4. Save campaign normally & mark active
@@ -334,6 +453,8 @@ async def test_full_closed_loop_api_and_transactional_rollback() -> None:
         )
         assert act_res.status_code == 200
         assert act_res.json()["data"]["status"] == "active"
+        # Updating a campaign must return its real linked product ids, not [].
+        assert act_res.json()["data"]["product_ids"] == [prod_id]
 
         # 5. Smart Offer: block unsafe 80% discount, allow safe 15% discount
         bad_offer = await client.post(
@@ -366,17 +487,85 @@ async def test_full_closed_loop_api_and_transactional_rollback() -> None:
         assert good_offer.json()["data"]["final_price_paise"] == 10200
         assert good_offer.json()["data"]["gross_profit_paise"] == 5700
 
-        # 6. Analytics dashboard & cross-user isolation check
+        # 6. Analytics dashboard: demo rows are excluded by default and only
+        # appear when the caller explicitly opts in.
+        manual_record = await client.post(
+            "/api/performance",
+            headers=headers_a,
+            json={
+                "campaign_id": camp_id,
+                "record_date": preview["start_date"],
+                "platform": "Instagram",
+                "reach": 10,
+                "engagements": 1,
+                "clicks": 1,
+                "conversions": 0,
+                "spend_paise": 1000,
+                "attributed_revenue_paise": 0,
+            },
+        )
+        assert manual_record.status_code == 201
+
         dash_res = await client.get(
             f"/api/analytics/dashboard?business_id={biz_id}", headers=headers_a
         )
         assert dash_res.status_code == 200
         dash = dash_res.json()["data"]
-        assert dash["summary"]["record_count"] == 14
-        assert dash["summary"]["roas"] > 2.0
-        assert len(dash["daily_series"]) == 7
-        assert len(dash["platform_series"]) == 2
+        assert dash["data_scope"] == "genuine_only"
+        assert dash["summary"]["record_count"] == 1
+        assert dash["summary"]["demo_record_count"] == 0
+        assert dash["summary"]["excluded_demo_count"] == 14
+        assert dash["summary"]["included_data_sources"] == ["manual"]
+        assert len(dash["daily_series"]) == 1
+        assert len(dash["platform_series"]) == 1
         assert len(dash["recommendations"]) >= 1
+
+        demo_dash = await client.get(
+            f"/api/analytics/dashboard?business_id={biz_id}&include_demo=true",
+            headers=headers_a,
+        )
+        assert demo_dash.status_code == 200
+        demo_payload = demo_dash.json()["data"]
+        assert demo_payload["data_scope"] == "include_demo"
+        assert demo_payload["summary"]["record_count"] == 15
+        assert demo_payload["summary"]["demo_record_count"] == 14
+        assert demo_payload["summary"]["excluded_demo_count"] == 0
+        assert demo_payload["summary"]["roas"] > 2.0
+        assert len(demo_payload["daily_series"]) == 7
+        assert len(demo_payload["platform_series"]) == 2
+
+        # Nulling a NOT NULL performance metric is a client error, not a 502.
+        second_record = await client.post(
+            "/api/performance",
+            headers=headers_a,
+            json={
+                "campaign_id": camp_id,
+                "record_date": preview["end_date"],
+                "platform": "WhatsApp",
+                "reach": 5,
+                "impressions": 8,
+                "engagements": 1,
+                "clicks": 1,
+                "conversions": 0,
+                "spend_paise": 500,
+                "attributed_revenue_paise": 0,
+            },
+        )
+        assert second_record.status_code == 201
+        record_id = second_record.json()["data"]["id"]
+        null_patch = await client.put(
+            f"/api/performance/{record_id}",
+            headers=headers_a,
+            json={"reach": None},
+        )
+        assert null_patch.status_code == 422
+        impressions_patch = await client.put(
+            f"/api/performance/{record_id}",
+            headers=headers_a,
+            json={"impressions": None},
+        )
+        assert impressions_patch.status_code == 200
+        assert impressions_patch.json()["data"]["impressions"] is None
 
         # User B is strictly blocked from User A's analytics, segments, and offers
         assert (
@@ -388,3 +577,21 @@ async def test_full_closed_loop_api_and_transactional_rollback() -> None:
         assert (
             await client.get(f"/api/offers?business_id={biz_id}", headers=headers_b)
         ).status_code == 404
+        assert (
+            await client.delete(f"/api/campaigns/{camp_id}", headers=headers_b)
+        ).status_code == 404
+        assert (
+            await client.delete(f"/api/businesses/{biz_id}", headers=headers_b)
+        ).status_code == 404
+
+        # Owner-only deletion endpoints exist for cleanup and explicit removal.
+        delete_campaign = await client.delete(
+            f"/api/campaigns/{camp_id}", headers=headers_a
+        )
+        assert delete_campaign.status_code == 200
+        remaining_campaigns = await client.get(
+            f"/api/campaigns?business_id={biz_id}", headers=headers_a
+        )
+        assert all(
+            c["id"] != camp_id for c in remaining_campaigns.json()["data"]
+        )

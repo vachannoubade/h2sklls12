@@ -54,11 +54,12 @@ export function BusinessProfilePage() {
                 Your Supabase project is connected, but the PostgreSQL tables and Row Level Security
                 policies have not been executed yet. Open the Supabase SQL Editor for project{" "}
                 <code className="font-mono font-semibold">kqfcinsdtruxbtnyepwf</code> and run these
-                two files in order:
+                three files in order:
               </p>
               <ol className="list-decimal pl-5 text-xs font-mono space-y-1">
                 <li>supabase/migrations/0001_initial_schema.sql</li>
                 <li>supabase/migrations/0002_rls_and_grants.sql</li>
+                <li>supabase/migrations/0003_atomic_campaign_bundle.sql</li>
               </ol>
               <div className="pt-1">
                 <Button

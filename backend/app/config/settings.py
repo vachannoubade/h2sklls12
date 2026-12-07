@@ -33,10 +33,12 @@ class Settings(BaseSettings):
 
     # AI provider configuration (server-side only; free-tier Gemini default)
     ai_provider: str = Field(default="gemini")
-    ai_model: str = Field(default="gemini-2.5-flash")
+    ai_model: str = Field(default="gemini-3.5-flash-lite")
     gemini_api_key: SecretStr = Field(default=SecretStr(""))
     ai_timeout_seconds: int = Field(default=15, ge=3, le=60)
+    ai_overall_timeout_seconds: int = Field(default=20, ge=5, le=90)
     ai_max_retries: int = Field(default=2, ge=0, le=3)
+    ai_max_output_tokens: int = Field(default=3000, ge=256, le=8192)
 
     @property
     def cors_origin_list(self) -> list[str]:

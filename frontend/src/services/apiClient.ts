@@ -66,6 +66,9 @@ export async function apiRequest<T>(
   return parsed.data;
 }
 
-export async function fetchHealth(signal?: AbortSignal): Promise<HealthPayload> {
-  return apiRequest<HealthPayload>("/health", { signal });
+export async function fetchHealth(
+  token?: string,
+  signal?: AbortSignal,
+): Promise<HealthPayload> {
+  return apiRequest<HealthPayload>("/health", { token, signal });
 }

@@ -2,7 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 
-const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs/reports/screenshots");
+const SCREENSHOT_DIR = path.resolve(
+  process.cwd(),
+  "test-results",
+  "mocked-ui-screenshots",
+);
 const SUPABASE_STORAGE_KEY = "sb-kqfcinsdtruxbtnyepwf-auth-token";
 
 const MOCK_BUSINESS = {
@@ -61,15 +65,25 @@ const MOCK_CAMPAIGNS = [
 const MOCK_DASHBOARD = {
   business_id: MOCK_BUSINESS.id,
   campaign_id: null,
+  data_scope: "include_demo",
   active_products_count: 1,
   saved_campaigns_count: 1,
   active_campaigns_count: 1,
   summary: {
     record_count: 6,
     demo_record_count: 6,
+    excluded_demo_count: 0,
+    duplicate_record_count: 0,
+    included_data_sources: ["demo"],
     total_recorded_reach: 2850,
-    reach_aggregation_note: "Sum of daily recorded reach.",
+    reach_aggregation: "summed_daily_reach",
+    unique_reach_available: false,
+    reach_aggregation_note:
+      "Sum of daily recorded reach; the same person may be counted more than once.",
     total_impressions: 3900,
+    impressions_record_count: 6,
+    impressions_coverage_pct: 100,
+    ctr_coverage: "complete",
     total_engagements: 360,
     total_clicks: 175,
     total_conversions: 28,
@@ -161,8 +175,8 @@ const MOCK_DASHBOARD = {
   records: [],
 };
 
-test.describe("MarketMate AI end-to-end verification", () => {
-  test("live backend health, protected API rejection, and auth screens", async ({
+test.describe("MarketMate AI mocked-browser verification", () => {
+  test("live backend health, protected API rejection, and auth screen", async ({
     page,
     request,
   }) => {
@@ -184,9 +198,10 @@ test.describe("MarketMate AI end-to-end verification", () => {
     await expect(page.getByRole("heading", { name: "Sign in to your workspace" })).toBeVisible();
   });
 
-  test("complete 7-requirement workspace navigation, charts, offers & mobile layout", async ({
-    page,
-  }) => {
+  // This test intercepts every workspace API response and injects a synthetic
+  // Supabase session. It verifies rendered UI states only and must never be
+  // cited as proof that live authentication, RLS, or database writes work.
+  test("mocked workspace navigation, charts, offers & mobile layout", async ({ page }) => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
     const consoleErrors: string[] = [];
@@ -345,7 +360,7 @@ test.describe("MarketMate AI end-to-end verification", () => {
     await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
     await expect(page.getByText("3.80x")).toBeVisible();
     await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, "final-desktop-overview.png"),
+      path: path.join(SCREENSHOT_DIR, "mocked-desktop-overview.png"),
       fullPage: true,
     });
 
@@ -371,7 +386,7 @@ test.describe("MarketMate AI end-to-end verification", () => {
     await expect(page.getByRole("heading", { name: "Smart offers", exact: true })).toBeVisible();
     await expect(page.getByText("Margin protected")).toBeVisible();
     await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, "final-desktop-smart-offers.png"),
+      path: path.join(SCREENSHOT_DIR, "mocked-desktop-smart-offers.png"),
       fullPage: true,
     });
 
@@ -380,7 +395,7 @@ test.describe("MarketMate AI end-to-end verification", () => {
     await expect(page.getByRole("heading", { name: "Analytics", exact: true })).toBeVisible();
     await expect(page.getByText("Campaign improvement intelligence")).toBeVisible();
     await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, "final-desktop-analytics.png"),
+      path: path.join(SCREENSHOT_DIR, "mocked-desktop-analytics.png"),
       fullPage: true,
     });
 
@@ -391,7 +406,7 @@ test.describe("MarketMate AI end-to-end verification", () => {
     );
     expect(hasOverflow).toBe(false);
     await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, "final-mobile-analytics.png"),
+      path: path.join(SCREENSHOT_DIR, "mocked-mobile-analytics.png"),
       fullPage: true,
     });
 

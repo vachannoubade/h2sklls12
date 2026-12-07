@@ -36,6 +36,7 @@ def _safe_cpa_paise(spend_paise: int, conversions: int) -> int | None:
 def compute_analytics_bundle(
     records: list[dict[str, Any]],
     campaign_id: UUID | None = None,
+    excluded_demo_count: int = 0,
 ) -> tuple[
     AnalyticsKpiSummary,
     list[DailyChartPoint],
@@ -44,7 +45,7 @@ def compute_analytics_bundle(
 ]:
     total_reach = 0
     total_impressions_sum = 0
-    has_impressions = False
+    impressions_record_count = 0
     clicks_with_impressions = 0
     total_engagements = 0
     total_clicks = 0
@@ -52,6 +53,8 @@ def compute_analytics_bundle(
     total_spend = 0
     total_revenue = 0
     demo_count = 0
+    duplicate_count = 0
+    seen_keys: set[tuple[str, str, str]] = set()
 
     daily_acc: dict[str, dict[str, int]] = defaultdict(
         lambda: {
@@ -88,9 +91,15 @@ def compute_analytics_bundle(
         if row.get("data_source") == "demo":
             demo_count += 1
 
+        dedupe_key = (str(row.get("campaign_id") or ""), dt_key, plat_key)
+        if dedupe_key in seen_keys:
+            duplicate_count += 1
+        else:
+            seen_keys.add(dedupe_key)
+
         total_reach += reach
         if impressions_val is not None:
-            has_impressions = True
+            impressions_record_count += 1
             total_impressions_sum += int(impressions_val)
             clicks_with_impressions += clicks
 
@@ -116,22 +125,37 @@ def compute_analytics_bundle(
         p_bucket["spend_paise"] += spend
         p_bucket["attributed_revenue_paise"] += revenue
 
+    record_count = len(records)
     engagement_rate = safe_percentage(total_engagements, total_reach)
-    ctr_pct = (
-        safe_percentage(clicks_with_impressions, total_impressions_sum)
-        if has_impressions and total_impressions_sum > 0
-        else None
-    )
+    if impressions_record_count == 0 or total_impressions_sum <= 0:
+        ctr_pct = None
+        ctr_coverage = "unavailable"
+    else:
+        ctr_pct = safe_percentage(clicks_with_impressions, total_impressions_sum)
+        ctr_coverage = (
+            "complete" if impressions_record_count == record_count else "partial"
+        )
     conversion_rate = safe_percentage(total_conversions, total_clicks)
     cpa_paise = _safe_cpa_paise(total_spend, total_conversions)
     roas = safe_ratio(total_revenue, total_spend, places=2)
+    included_sources = sorted(
+        {str(row.get("data_source") or "manual") for row in records}
+    )
 
     summary = AnalyticsKpiSummary(
-        record_count=len(records),
+        record_count=record_count,
         demo_record_count=demo_count,
+        excluded_demo_count=excluded_demo_count,
+        duplicate_record_count=duplicate_count,
+        included_data_sources=included_sources,
         total_recorded_reach=total_reach,
+        reach_aggregation="summed_daily_reach",
+        unique_reach_available=False,
         reach_aggregation_note=REACH_NOTE,
-        total_impressions=total_impressions_sum if has_impressions else None,
+        total_impressions=total_impressions_sum if impressions_record_count > 0 else None,
+        impressions_record_count=impressions_record_count,
+        impressions_coverage_pct=safe_percentage(impressions_record_count, record_count),
+        ctr_coverage=ctr_coverage,
         total_engagements=total_engagements,
         total_clicks=total_clicks,
         total_conversions=total_conversions,
@@ -184,8 +208,31 @@ def compute_analytics_bundle(
         platform_series=platform_series,
         campaign_id=campaign_id,
     )
+    recommendations = _limit_small_sample_claims(recommendations, summary)
 
     return summary, daily_series, platform_series, recommendations
+
+
+def _limit_small_sample_claims(
+    recommendations: list[RecommendationItem],
+    summary: AnalyticsKpiSummary,
+) -> list[RecommendationItem]:
+    """Downgrade confident wording when the dataset is too small to support it."""
+    if summary.record_count >= 3:
+        return recommendations
+
+    adjusted: list[RecommendationItem] = []
+    note = (
+        f" Limited sample: only {summary.record_count} daily record(s); treat this as "
+        "directional rather than a settled conclusion."
+    )
+    for rec in recommendations:
+        priority = "medium" if rec.priority == "high" else rec.priority
+        limitations = rec.limitations + note
+        adjusted.append(
+            rec.model_copy(update={"priority": priority, "limitations": limitations})
+        )
+    return adjusted
 
 
 def build_deterministic_recommendations(

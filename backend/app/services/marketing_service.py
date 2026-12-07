@@ -1,3 +1,4 @@
+from asyncio import gather
 from typing import Any
 from uuid import UUID
 
@@ -41,7 +42,9 @@ class MarketingService:
         business_id: UUID,
         product_ids: list[UUID],
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        business = await self._businesses.get_by_id(user, business_id)
+        business_task = self._businesses.get_by_id(user, business_id)
+        products_task = self._products.list_for_business(user, business_id)
+        business, all_products = await gather(business_task, products_task)
         if not business:
             raise AppError(
                 code="BUSINESS_NOT_FOUND",
@@ -49,7 +52,6 @@ class MarketingService:
                 status_code=404,
             )
 
-        all_products = await self._products.list_for_business(user, business_id)
         by_id = {str(p["id"]): p for p in all_products}
 
         selected: list[dict[str, Any]] = []
@@ -82,14 +84,33 @@ class MarketingService:
                 status_code=422,
             )
 
+        unique_pids = list(dict.fromkeys(str(pid) for pid in req.product_ids))
         await self._get_owned_business_and_products(
             user=user, business_id=req.business_id, product_ids=req.product_ids
         )
 
-        campaign_row = await self._marketing.create_campaign(
-            user=user,
-            record={
-                "business_id": str(req.business_id),
+        for act in req.activities:
+            if act.scheduled_date < req.start_date or act.scheduled_date > req.end_date:
+                raise AppError(
+                    code="INVALID_ACTIVITY_DATE",
+                    message=(
+                        "Every campaign activity must fall between the campaign start "
+                        "and end dates."
+                    ),
+                    status_code=422,
+                )
+
+        segment_source = (
+            "ai_inferred" if req.generation_source == "ai_generated" else "fallback_template"
+        )
+        content_source = (
+            "ai_generated" if req.generation_source == "ai_generated" else "fallback_template"
+        )
+
+        bundle: dict[str, Any] = {
+            "business_id": str(req.business_id),
+            "product_ids": unique_pids,
+            "campaign": {
                 "name": req.name.strip(),
                 "objective": req.objective.strip(),
                 "start_date": req.start_date.isoformat(),
@@ -101,98 +122,74 @@ class MarketingService:
                 "status": req.status,
                 "generation_source": req.generation_source,
             },
-        )
-        campaign_id_str = str(campaign_row["id"])
-        campaign_uuid = UUID(campaign_id_str)
+            "activities": [
+                {
+                    "scheduled_date": act.scheduled_date.isoformat(),
+                    "platform": act.platform,
+                    "activity_type": act.activity_type,
+                    "description": act.description,
+                    "completion_status": "pending",
+                }
+                for act in req.activities
+            ],
+            "segments": [
+                {
+                    "name": seg.name,
+                    "description": seg.description,
+                    "customer_needs": seg.customer_needs,
+                    "recommended_channels": seg.recommended_channels,
+                    "rationale": seg.rationale,
+                    "source": segment_source,
+                }
+                for seg in req.segments
+            ],
+            "contents": [
+                {
+                    "platform": item.platform,
+                    "content_type": item.content_type,
+                    "language": item.language,
+                    "content_body": item.content_body,
+                    "call_to_action": item.call_to_action,
+                    "hashtags": item.hashtags,
+                    "generation_source": content_source,
+                }
+                for item in req.contents
+            ],
+        }
 
         try:
-            unique_pids = list(dict.fromkeys(str(pid) for pid in req.product_ids))
-            await self._marketing.link_campaign_products(
-                user=user,
-                links=[
-                    {
-                        "campaign_id": campaign_id_str,
-                        "product_id": pid,
-                        "business_id": str(req.business_id),
-                    }
-                    for pid in unique_pids
-                ],
-            )
-
-            activity_rows = await self._marketing.create_activities(
-                user=user,
-                records=[
-                    {
-                        "campaign_id": campaign_id_str,
-                        "scheduled_date": act.scheduled_date.isoformat(),
-                        "platform": act.platform,
-                        "activity_type": act.activity_type,
-                        "description": act.description,
-                        "completion_status": "pending",
-                    }
-                    for act in req.activities
-                ],
-            )
-
-            segment_source = (
-                "ai_inferred" if req.generation_source == "ai_generated" else "fallback_template"
-            )
-            if req.segments:
-                await self._marketing.create_segments(
-                    user=user,
-                    records=[
-                        {
-                            "business_id": str(req.business_id),
-                            "name": seg.name,
-                            "description": seg.description,
-                            "customer_needs": seg.customer_needs,
-                            "recommended_channels": seg.recommended_channels,
-                            "rationale": seg.rationale,
-                            "source": segment_source,
-                        }
-                        for seg in req.segments
-                    ],
-                )
-
-            content_source = (
-                "ai_generated" if req.generation_source == "ai_generated" else "fallback_template"
-            )
-            if req.contents:
-                await self._marketing.create_contents(
-                    user=user,
-                    records=[
-                        {
-                            "business_id": str(req.business_id),
-                            "campaign_id": campaign_id_str,
-                            "platform": item.platform,
-                            "content_type": item.content_type,
-                            "language": item.language,
-                            "content_body": item.content_body,
-                            "call_to_action": item.call_to_action,
-                            "hashtags": item.hashtags,
-                            "generation_source": content_source,
-                        }
-                        for item in req.contents
-                    ],
-                )
+            saved = await self._marketing.save_campaign_bundle(user=user, bundle=bundle)
+        except AppError:
+            # The SQL function runs in one PostgreSQL transaction, so a raised
+            # error has already rolled back every part of the bundle.
+            raise
         except Exception as exc:
-            # Compensating cleanup so partial saves are never reported as complete
-            try:
-                await self._marketing.delete_campaign(user, campaign_uuid)
-            except Exception:
-                pass
-            if isinstance(exc, AppError):
-                raise
             raise AppError(
                 code="CAMPAIGN_SAVE_FAILED",
-                message="Could not save complete campaign bundle. No partial campaign was kept.",
+                message=(
+                    "The campaign bundle transaction failed and was rolled back by "
+                    "PostgreSQL. No partial campaign data was committed."
+                ),
                 status_code=502,
             ) from exc
+
+        campaign_row = saved.get("campaign")
+        saved_pids = saved.get("product_ids") or []
+        activity_rows = saved.get("activities") or []
+        if not isinstance(campaign_row, dict) or not isinstance(activity_rows, list):
+            raise AppError(
+                code="CAMPAIGN_SAVE_RESPONSE_INVALID",
+                message=(
+                    "The campaign transaction completed but its response could not be "
+                    "verified. Reload the campaign list before retrying."
+                ),
+                status_code=502,
+            )
 
         return CampaignResponse.model_validate(
             {
                 **campaign_row,
-                "product_ids": [UUID(pid) for pid in unique_pids],
+                "product_ids": [UUID(str(pid)) for pid in saved_pids],
                 "activities": [CampaignActivityRecord.model_validate(a) for a in activity_rows],
             }
         )
@@ -213,8 +210,10 @@ class MarketingService:
             return []
 
         campaign_ids = [str(c["id"]) for c in campaigns]
-        links = await self._marketing.list_campaign_products(user, business_id)
-        activities = await self._marketing.list_activities_for_campaigns(user, campaign_ids)
+        links, activities = await gather(
+            self._marketing.list_campaign_products(user, business_id),
+            self._marketing.list_activities_for_campaigns(user, campaign_ids),
+        )
 
         pids_by_camp: dict[str, list[UUID]] = {}
         for link in links:
@@ -257,14 +256,32 @@ class MarketingService:
                 message="Campaign not found or inaccessible.",
                 status_code=404,
             )
-        acts = await self._marketing.list_activities_for_campaigns(user, [str(campaign_id)])
+        acts, links = await gather(
+            self._marketing.list_activities_for_campaigns(user, [str(campaign_id)]),
+            self._marketing.list_campaign_products(user, UUID(str(updated["business_id"]))),
+        )
+        product_ids = [
+            UUID(str(link["product_id"]))
+            for link in links
+            if str(link["campaign_id"]) == str(campaign_id)
+        ]
         return CampaignResponse.model_validate(
             {
                 **updated,
-                "product_ids": [],
+                "product_ids": product_ids,
                 "activities": [CampaignActivityRecord.model_validate(a) for a in acts],
             }
         )
+
+    async def delete_campaign(self, user: AuthenticatedUser, campaign_id: UUID) -> None:
+        campaign = await self._marketing.get_campaign(user, campaign_id)
+        if not campaign:
+            raise AppError(
+                code="CAMPAIGN_NOT_FOUND",
+                message="Campaign not found or inaccessible.",
+                status_code=404,
+            )
+        await self._marketing.delete_campaign(user, campaign_id)
 
     async def list_segments(
         self, user: AuthenticatedUser, business_id: UUID

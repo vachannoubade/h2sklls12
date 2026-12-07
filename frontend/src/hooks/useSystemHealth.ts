@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { useAuth } from "@/features/auth/AuthContext";
 import { fetchHealth } from "@/services/apiClient";
 import type { HealthPayload } from "@/types/api";
 
 export function useSystemHealth() {
+  const { accessToken } = useAuth();
   const [health, setHealth] = useState<HealthPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -12,7 +14,7 @@ export function useSystemHealth() {
     setLoading(true);
     setError(null);
 
-    fetchHealth(controller.signal)
+    fetchHealth(accessToken ?? undefined, controller.signal)
       .then((data) => {
         setHealth(data);
         setLoading(false);
@@ -28,7 +30,7 @@ export function useSystemHealth() {
       });
 
     return () => controller.abort();
-  }, []);
+  }, [accessToken]);
 
   return { health, loading, error };
 }

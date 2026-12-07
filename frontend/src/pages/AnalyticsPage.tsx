@@ -34,33 +34,49 @@ import type {
   PerformanceRecord,
 } from "@/types/api";
 
+function todayLocalIso(): string {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
+}
+
 export function AnalyticsPage() {
   const { accessToken, notifySessionExpired } = useAuth();
   const { activeBusiness } = useBusiness();
 
   const [campaigns, setCampaigns] = useState<CampaignRecord[]>([]);
   const [filterCampaignId, setFilterCampaignId] = useState<string>("");
+  const [includeDemo, setIncludeDemo] = useState<boolean>(false);
   const [dashboard, setDashboard] = useState<AnalyticsDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Performance logging form
+  // Performance logging form — intentionally empty so example figures can never
+  // be mistaken for or accidentally saved as real business records.
   const [editingRecord, setEditingRecord] = useState<PerformanceRecord | null>(null);
   const [formCampaignId, setFormCampaignId] = useState<string>("");
-  const [recordDate, setRecordDate] = useState<string>(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const [recordDate, setRecordDate] = useState<string>(() => todayLocalIso());
   const [platform, setPlatform] = useState<string>("Instagram");
-  const [reach, setReach] = useState<string>("250");
-  const [impressions, setImpressions] = useState<string>("380");
-  const [engagements, setEngagements] = useState<string>("32");
-  const [clicks, setClicks] = useState<string>("18");
-  const [conversions, setConversions] = useState<string>("3");
-  const [spendInr, setSpendInr] = useState<string>("200");
-  const [revenueInr, setRevenueInr] = useState<string>("540");
+  const [reach, setReach] = useState<string>("");
+  const [impressions, setImpressions] = useState<string>("");
+  const [engagements, setEngagements] = useState<string>("");
+  const [clicks, setClicks] = useState<string>("");
+  const [conversions, setConversions] = useState<string>("");
+  const [spendInr, setSpendInr] = useState<string>("");
+  const [revenueInr, setRevenueInr] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
   const [savingRecs, setSavingRecs] = useState(false);
+
+  const resetMetricFields = () => {
+    setReach("");
+    setImpressions("");
+    setEngagements("");
+    setClicks("");
+    setConversions("");
+    setSpendInr("");
+    setRevenueInr("");
+  };
 
   const loadAnalytics = useCallback(
     async (signal?: AbortSignal) => {
@@ -74,14 +90,16 @@ export function AnalyticsPage() {
             accessToken,
             activeBusiness.id,
             filterCampaignId || undefined,
+            includeDemo,
             signal,
           ),
         ]);
         setCampaigns(camps);
         setDashboard(dash);
-        if (camps.length > 0) {
-          setFormCampaignId((prev) => prev || camps[0].id);
-        }
+        setFormCampaignId((prev) => {
+          if (prev && camps.some((c) => c.id === prev)) return prev;
+          return camps[0]?.id ?? "";
+        });
         setLoading(false);
       } catch (err: unknown) {
         if (signal?.aborted) return;
@@ -93,7 +111,7 @@ export function AnalyticsPage() {
         setError(err instanceof Error ? err.message : "Unable to load analytics.");
       }
     },
-    [accessToken, activeBusiness, filterCampaignId, notifySessionExpired],
+    [accessToken, activeBusiness, filterCampaignId, includeDemo, notifySessionExpired],
   );
 
   useEffect(() => {
@@ -101,6 +119,13 @@ export function AnalyticsPage() {
     void loadAnalytics(controller.signal);
     return () => controller.abort();
   }, [loadAnalytics]);
+
+  useEffect(() => {
+    // Prevent a campaign id from a previous workspace leaking into this one.
+    setFormCampaignId("");
+    setEditingRecord(null);
+    resetMetricFields();
+  }, [activeBusiness?.id]);
 
   if (!activeBusiness) {
     return (
@@ -180,6 +205,9 @@ export function AnalyticsPage() {
         });
         setNotice("Recorded campaign performance entry and refreshed Python metrics.");
       }
+      setEditingRecord(null);
+      resetMetricFields();
+      setRecordDate(todayLocalIso());
       setSubmitting(false);
       await loadAnalytics();
     } catch (err: unknown) {
@@ -209,13 +237,24 @@ export function AnalyticsPage() {
   };
 
   const handlePersistRecs = async () => {
-    const targetCamp = filterCampaignId || campaigns[0]?.id;
-    if (!accessToken || !targetCamp || savingRecs) return;
+    // A recommendation snapshot is always scoped to one explicit campaign.
+    // Never silently persist against campaigns[0].
+    const targetCamp = filterCampaignId;
+    if (!accessToken || !targetCamp || savingRecs) {
+      if (!targetCamp) {
+        setError("Select a specific campaign scope before saving a recommendation snapshot.");
+      }
+      return;
+    }
     setSavingRecs(true);
     setError(null);
     try {
-      await saveCampaignRecommendations(accessToken, targetCamp);
-      setNotice("Saved recommendation snapshot to Supabase.");
+      await saveCampaignRecommendations(accessToken, targetCamp, includeDemo);
+      setNotice(
+        includeDemo
+          ? "Saved recommendation snapshot including labelled demo records."
+          : "Saved recommendation snapshot from genuine performance records only.",
+      );
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not save recommendation snapshot.");
     } finally {
@@ -237,33 +276,57 @@ export function AnalyticsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <label htmlFor="ana-filter" className="text-xs font-medium text-[#737373]">
-            Scope:
-          </label>
-          <select
-            id="ana-filter"
-            value={filterCampaignId}
-            onChange={(e) => setFilterCampaignId(e.target.value)}
-            className="flex h-9 rounded-md border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#171717]"
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <label htmlFor="ana-filter" className="text-xs font-medium text-[#737373]">
+              Scope:
+            </label>
+            <select
+              id="ana-filter"
+              value={filterCampaignId}
+              onChange={(e) => setFilterCampaignId(e.target.value)}
+              className="flex h-9 rounded-md border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#171717]"
+            >
+              <option value="">All workspace campaigns</option>
+              {campaigns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label
+            htmlFor="ana-demo"
+            className="flex cursor-pointer items-center gap-2 rounded-md border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#525252]"
           >
-            <option value="">All workspace campaigns</option>
-            {campaigns.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            <input
+              id="ana-demo"
+              type="checkbox"
+              checked={includeDemo}
+              onChange={(e) => setIncludeDemo(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[#166534]"
+            />
+            Include labelled demo data
+          </label>
         </div>
       </div>
 
-      {summary && summary.demo_record_count > 0 && (
+      {summary && (summary.demo_record_count > 0 || summary.excluded_demo_count > 0) && (
         <div className="flex items-center gap-2 rounded-md border border-[#FDE68A] bg-[#FEF3C7] px-4 py-2.5 text-xs text-[#92400E]">
           <Info className="h-4 w-4 shrink-0" />
           <span>
-            Includes <strong>{summary.demo_record_count}</strong> explicitly labelled{" "}
-            <code className="font-mono">demo</code> sample performance records alongside manual
-            entries.
+            {summary.demo_record_count > 0 ? (
+              <>
+                Includes <strong>{summary.demo_record_count}</strong> explicitly labelled{" "}
+                <code className="font-mono">demo</code> sample performance records in these KPIs.
+              </>
+            ) : (
+              <>
+                <strong>{summary.excluded_demo_count}</strong> explicitly labelled{" "}
+                <code className="font-mono">demo</code> sample records are excluded from these KPIs.
+                Tick “Include labelled demo data” to inspect them.
+              </>
+            )}
           </span>
         </div>
       )}
@@ -336,6 +399,13 @@ export function AnalyticsPage() {
                 : "—"}{" "}
               · CTR:{" "}
               {summary.ctr_pct !== null ? `${summary.ctr_pct.toFixed(2)}%` : "N/A"}
+            </p>
+            <p className="mt-1 text-[11px] text-[#737373] tabular-nums">
+              {summary.ctr_coverage === "partial"
+                ? `CTR uses ${summary.impressions_record_count}/${summary.record_count} records that logged impressions.`
+                : summary.ctr_coverage === "unavailable"
+                  ? "No impressions logged, so CTR is unavailable."
+                  : "CTR uses impressions from every record in scope."}
             </p>
           </div>
         </section>
@@ -459,8 +529,9 @@ export function AnalyticsPage() {
       ) : (
         !loading && (
           <section className="rounded-lg border border-dashed border-[#E5E7EB] bg-white p-8 text-center text-xs text-[#737373]">
-            No performance data recorded yet. Log daily campaign numbers below to render interactive
-            line and bar charts.
+            {summary && summary.excluded_demo_count > 0 && summary.record_count === 0
+              ? `${summary.excluded_demo_count} labelled demo record(s) are excluded from this view. Tick “Include labelled demo data” to inspect them, or log genuine daily campaign numbers below.`
+              : "No performance data recorded yet. Log daily campaign numbers below to render interactive line and bar charts."}
           </section>
         )
       )}
@@ -478,17 +549,23 @@ export function AnalyticsPage() {
                 experiments.
               </p>
             </div>
-            {campaigns.length > 0 && (dashboard.summary.record_count > 0) && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={savingRecs}
-                onClick={() => void handlePersistRecs()}
-              >
-                <Save className="h-3.5 w-3.5" />
-                {savingRecs ? "Saving..." : "Save snapshot"}
-              </Button>
+            {campaigns.length > 0 && dashboard.summary.record_count > 0 && (
+              filterCampaignId ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={savingRecs}
+                  onClick={() => void handlePersistRecs()}
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {savingRecs ? "Saving..." : "Save snapshot"}
+                </Button>
+              ) : (
+                <span className="text-[11px] text-[#737373]">
+                  Select a single campaign scope to save a snapshot.
+                </span>
+              )
             )}
           </div>
 

@@ -8,13 +8,18 @@ from app.config.settings import Settings
 from app.main import create_app
 
 
-def _make_hs256_token(secret: str, sub: str = "user-123", expired: bool = False) -> str:
+def _make_hs256_token(
+    secret: str,
+    sub: str = "user-123",
+    expired: bool = False,
+    role: str = "authenticated",
+) -> str:
     now = datetime.now(UTC)
     exp = now - timedelta(minutes=5) if expired else now + timedelta(minutes=15)
     payload = {
         "sub": sub,
         "email": "owner@chaihouse.in",
-        "role": "authenticated",
+        "role": role,
         "aud": "authenticated",
         "iss": "https://example.supabase.co/auth/v1",
         "exp": exp,
@@ -74,6 +79,24 @@ async def test_protected_endpoint_accepts_valid_signed_token_and_rejects_expired
         )
         assert exp_res.status_code == 401
         assert exp_res.json()["error"]["code"] == "TOKEN_EXPIRED"
+
+        malformed_sub = _make_hs256_token(secret=secret, sub="not-a-uuid")
+        sub_res = await client.get(
+            "/api/auth/me", headers={"Authorization": f"Bearer {malformed_sub}"}
+        )
+        assert sub_res.status_code == 401
+        assert sub_res.json()["error"]["code"] == "INVALID_TOKEN_CLAIMS"
+
+        service_role = _make_hs256_token(
+            secret=secret,
+            sub="11111111-1111-1111-1111-111111111111",
+            role="service_role",
+        )
+        role_res = await client.get(
+            "/api/auth/me", headers={"Authorization": f"Bearer {service_role}"}
+        )
+        assert role_res.status_code == 401
+        assert role_res.json()["error"]["code"] == "INVALID_TOKEN_ROLE"
 
 
 def test_verifier_validates_es256_asymmetric_supabase_jwt() -> None:

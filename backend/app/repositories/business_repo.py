@@ -10,14 +10,13 @@ class BusinessRepository:
         self._db = data_client
 
     async def list_for_user(self, user: AuthenticatedUser) -> list[dict[str, Any]]:
-        rows = await self._db.request_as_user(
+        rows = await self._db.request_all_as_user(
             user=user,
-            method="GET",
             table="businesses",
             params={
                 "select": "*",
                 "owner_id": f"eq.{user.user_id}",
-                "order": "created_at.asc",
+                "order": "created_at.asc,id.asc",
             },
         )
         return list(rows or [])
@@ -64,3 +63,16 @@ class BusinessRepository:
         )
         items = list(rows or [])
         return items[0] if items else None
+
+    async def delete(self, user: AuthenticatedUser, business_id: UUID) -> bool:
+        rows = await self._db.request_as_user(
+            user=user,
+            method="DELETE",
+            table="businesses",
+            params={
+                "id": f"eq.{business_id}",
+                "owner_id": f"eq.{user.user_id}",
+                "select": "id",
+            },
+        )
+        return bool(rows)

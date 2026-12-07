@@ -39,11 +39,15 @@ async def get_analytics_dashboard(
     request: Request,
     business_id: UUID = Query(...),
     campaign_id: UUID | None = Query(default=None),
+    include_demo: bool = Query(default=False),
     user: AuthenticatedUser = Depends(get_current_user),
     service: AnalyticsService = Depends(get_analytics_service),
 ) -> ApiSuccess[AnalyticsDashboardResponse]:
     payload = await service.get_dashboard(
-        user=user, business_id=business_id, campaign_id=campaign_id
+        user=user,
+        business_id=business_id,
+        campaign_id=campaign_id,
+        include_demo=include_demo,
     )
     return ApiSuccess(
         data=payload,
@@ -95,10 +99,13 @@ async def update_performance_record(
 async def save_campaign_recommendations(
     campaign_id: UUID,
     request: Request,
+    include_demo: bool = Query(default=False),
     user: AuthenticatedUser = Depends(get_current_user),
     service: AnalyticsService = Depends(get_analytics_service),
 ) -> ApiSuccess[list[RecommendationItem]]:
-    saved = await service.persist_campaign_recommendations(user, campaign_id)
+    saved = await service.persist_campaign_recommendations(
+        user, campaign_id, include_demo=include_demo
+    )
     return ApiSuccess(
         data=saved,
         meta=ResponseMeta(request_id=get_request_id(request)),

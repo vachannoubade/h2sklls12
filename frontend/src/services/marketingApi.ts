@@ -162,10 +162,12 @@ export async function fetchAnalyticsDashboard(
   token: string,
   businessId: string,
   campaignId?: string,
+  includeDemo = false,
   signal?: AbortSignal,
 ): Promise<AnalyticsDashboardResponse> {
   const params = new URLSearchParams({ business_id: businessId });
   if (campaignId) params.set("campaign_id", campaignId);
+  if (includeDemo) params.set("include_demo", "true");
   return apiRequest<AnalyticsDashboardResponse>(
     `/analytics/dashboard?${params.toString()}`,
     { token, signal },
@@ -198,8 +200,10 @@ export async function updatePerformanceEntry(
 export async function saveCampaignRecommendations(
   token: string,
   campaignId: string,
+  includeDemo = false,
 ): Promise<RecommendationItem[]> {
-  return apiRequest<RecommendationItem[]>(`/recommendations/save/${campaignId}`, {
+  const suffix = includeDemo ? "?include_demo=true" : "";
+  return apiRequest<RecommendationItem[]>(`/recommendations/save/${campaignId}${suffix}`, {
     method: "POST",
     token,
   });

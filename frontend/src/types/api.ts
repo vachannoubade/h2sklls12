@@ -26,8 +26,17 @@ export type ApiResponse<T> = ApiSuccess<T> | ApiErrorResponse;
 export interface SupabaseHealthStatus {
   configured: boolean;
   auth_verification_mode: "jwks_asymmetric" | "hs256_secret" | "unconfigured";
-  live_connectivity: "connected" | "unconfigured" | "unreachable";
+  live_connectivity: "connected" | "unconfigured" | "unreachable" | "invalid_credentials";
+  schema_status:
+    | "unconfigured"
+    | "unknown"
+    | "unverified"
+    | "unavailable"
+    | "incomplete"
+    | "ready";
   schema_ready?: boolean | null;
+  schema_version?: string | null;
+  authenticated_crud: "unconfigured" | "unverified" | "verified" | "failed";
   detail: string;
 }
 
@@ -35,12 +44,14 @@ export interface AIHealthStatus {
   configured: boolean;
   provider: string;
   model: string;
-  mode: "live_ready" | "fallback_only";
+  mode: "configured_unverified" | "fallback_only";
   detail: string;
 }
 
 export interface HealthPayload {
   status: "ok" | "degraded";
+  readiness: "ready" | "degraded" | "blocked";
+  readiness_reasons: string[];
   service: string;
   version: string;
   environment: string;
@@ -349,7 +360,7 @@ export interface PerformanceCreatePayload {
   conversions: number;
   spend_paise: number;
   attributed_revenue_paise: number;
-  data_source?: "manual" | "csv_import" | "demo";
+  data_source?: "manual" | "csv_import";
 }
 
 export type PerformanceUpdatePayload = Partial<
@@ -376,9 +387,17 @@ export interface PerformanceRecord {
 export interface AnalyticsKpiSummary {
   record_count: number;
   demo_record_count: number;
+  excluded_demo_count: number;
+  duplicate_record_count: number;
+  included_data_sources: string[];
   total_recorded_reach: number;
+  reach_aggregation: "summed_daily_reach";
+  unique_reach_available: boolean;
   reach_aggregation_note: string;
   total_impressions: number | null;
+  impressions_record_count: number;
+  impressions_coverage_pct: number | null;
+  ctr_coverage: "complete" | "partial" | "unavailable";
   total_engagements: number;
   total_clicks: number;
   total_conversions: number;
@@ -434,6 +453,7 @@ export interface RecommendationItem {
 export interface AnalyticsDashboardResponse {
   business_id: string;
   campaign_id: string | null;
+  data_scope: "genuine_only" | "include_demo";
   active_products_count: number;
   saved_campaigns_count: number;
   active_campaigns_count: number;

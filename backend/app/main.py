@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -8,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.router import api_router
 from app.config.settings import Settings, get_settings
 from app.middleware.error_handlers import RequestIdMiddleware, register_exception_handlers
+from app.repositories.supabase_client import SupabaseDataClient
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
@@ -16,11 +18,23 @@ FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 def create_app(settings: Settings | None = None) -> FastAPI:
     active_settings = settings or get_settings()
 
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # One pooled AsyncClient for the process. Per-request Authorization
+        # headers are built from each verified user token; no token is stored here.
+        db = SupabaseDataClient(active_settings)
+        app.state.supabase_client = db
+        try:
+            yield
+        finally:
+            await db.aclose()
+
     app = FastAPI(
         title=active_settings.app_name,
         version=active_settings.app_version,
         docs_url="/api/docs" if active_settings.app_env != "production" else None,
         redoc_url=None,
+        lifespan=lifespan,
     )
     if settings is not None:
         app.dependency_overrides[get_settings] = lambda: active_settings

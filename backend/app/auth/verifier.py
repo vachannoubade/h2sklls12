@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
+from uuid import UUID
 
 import jwt
 from jwt import InvalidTokenError, PyJWKClient
@@ -14,7 +15,7 @@ SYMMETRIC_ALGS = {"HS256"}
 
 @lru_cache(maxsize=8)
 def _get_cached_jwks_client(jwks_url: str) -> PyJWKClient:
-    return PyJWKClient(jwks_url, cache_keys=True, lifespan=300)
+    return PyJWKClient(jwks_url, cache_keys=True, lifespan=300, timeout=5)
 
 
 @dataclass(frozen=True)
@@ -104,9 +105,23 @@ class SupabaseTokenVerifier:
                 message="Authentication token is missing user identity.",
                 status_code=401,
             )
+        try:
+            UUID(subject)
+        except ValueError as exc:
+            raise AppError(
+                code="INVALID_TOKEN_CLAIMS",
+                message="Authentication token user identity is malformed.",
+                status_code=401,
+            ) from exc
 
         email = payload.get("email")
-        role = str(payload.get("role") or "authenticated")
+        role = str(payload.get("role") or "")
+        if role != "authenticated":
+            raise AppError(
+                code="INVALID_TOKEN_ROLE",
+                message="This token is not a signed-in user session.",
+                status_code=401,
+            )
         return AuthenticatedUser(
             user_id=subject,
             email=email if isinstance(email, str) else None,

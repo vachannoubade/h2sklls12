@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 from app.schemas.business import MAX_MONEY_PAISE
 from app.schemas.domain import PerformanceDataSource
@@ -21,7 +21,8 @@ class PerformanceCreateRequest(BaseModel):
     conversions: StrictInt = Field(default=0, ge=0, le=100_000_000)
     spend_paise: StrictInt = Field(default=0, ge=0, le=MAX_MONEY_PAISE)
     attributed_revenue_paise: StrictInt = Field(default=0, ge=0, le=MAX_MONEY_PAISE)
-    data_source: PerformanceDataSource = "manual"
+    # "demo" is reserved for the dedicated, explicitly labelled sample seeder.
+    data_source: Literal["manual", "csv_import"] = "manual"
 
     @field_validator("platform", mode="before")
     @classmethod
@@ -45,6 +46,18 @@ class PerformanceUpdateRequest(BaseModel):
     spend_paise: StrictInt | None = Field(default=None, ge=0, le=MAX_MONEY_PAISE)
     attributed_revenue_paise: StrictInt | None = Field(default=None, ge=0, le=MAX_MONEY_PAISE)
 
+    @model_validator(mode="after")
+    def reject_explicit_nulls_for_required_metrics(self) -> "PerformanceUpdateRequest":
+        # impressions is nullable by design; every other metric column is NOT NULL.
+        for field_name in self.model_fields_set:
+            if field_name == "impressions":
+                continue
+            if getattr(self, field_name) is None:
+                raise ValueError(
+                    f"{field_name} cannot be null. Omit it to leave the value unchanged."
+                )
+        return self
+
 
 class PerformanceRecordResponse(BaseModel):
     id: UUID
@@ -66,9 +79,17 @@ class PerformanceRecordResponse(BaseModel):
 class AnalyticsKpiSummary(BaseModel):
     record_count: int
     demo_record_count: int
+    excluded_demo_count: int
+    duplicate_record_count: int
+    included_data_sources: list[str]
     total_recorded_reach: int
+    reach_aggregation: Literal["summed_daily_reach"]
+    unique_reach_available: bool
     reach_aggregation_note: str
     total_impressions: int | None
+    impressions_record_count: int
+    impressions_coverage_pct: float | None
+    ctr_coverage: Literal["complete", "partial", "unavailable"]
     total_engagements: int
     total_clicks: int
     total_conversions: int
@@ -124,6 +145,7 @@ class RecommendationItem(BaseModel):
 class AnalyticsDashboardResponse(BaseModel):
     business_id: UUID
     campaign_id: UUID | None
+    data_scope: Literal["genuine_only", "include_demo"]
     active_products_count: int
     saved_campaigns_count: int
     active_campaigns_count: int

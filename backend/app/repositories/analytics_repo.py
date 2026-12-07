@@ -15,14 +15,13 @@ class AnalyticsRepository:
         if not campaign_ids:
             return []
         in_clause = ",".join(campaign_ids)
-        rows = await self._db.request_as_user(
+        rows = await self._db.request_all_as_user(
             user=user,
-            method="GET",
             table="performance_records",
             params={
                 "select": "*",
                 "campaign_id": f"in.({in_clause})",
-                "order": "date.asc",
+                "order": "date.asc,id.asc",
             },
         )
         return list(rows or [])

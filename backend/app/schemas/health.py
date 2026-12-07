@@ -6,8 +6,28 @@ from pydantic import BaseModel
 class SupabaseHealthStatus(BaseModel):
     configured: bool
     auth_verification_mode: Literal["jwks_asymmetric", "hs256_secret", "unconfigured"]
-    live_connectivity: Literal["connected", "unconfigured", "unreachable"]
+    live_connectivity: Literal[
+        "connected",
+        "unconfigured",
+        "unreachable",
+        "invalid_credentials",
+    ]
+    schema_status: Literal[
+        "unconfigured",
+        "unknown",
+        "unverified",
+        "unavailable",
+        "incomplete",
+        "ready",
+    ]
     schema_ready: bool | None = None
+    schema_version: str | None = None
+    authenticated_crud: Literal[
+        "unconfigured",
+        "unverified",
+        "verified",
+        "failed",
+    ]
     detail: str
 
 
@@ -15,12 +35,16 @@ class AIHealthStatus(BaseModel):
     configured: bool
     provider: str
     model: str
-    mode: Literal["live_ready", "fallback_only"]
+    mode: Literal["configured_unverified", "fallback_only"]
     detail: str
 
 
 class HealthPayload(BaseModel):
+    """Application liveness is separate from external integration readiness."""
+
     status: Literal["ok", "degraded"]
+    readiness: Literal["ready", "degraded", "blocked"]
+    readiness_reasons: list[str]
     service: str
     version: str
     environment: str
