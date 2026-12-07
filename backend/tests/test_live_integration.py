@@ -95,6 +95,20 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
     created_business_id: str | None = None
     created_campaign_id: str | None = None
     created_product_id: str | None = None
+    created_link_id: str | None = None
+
+    # Shared isolated test fixture constants & independently calculated expectations
+    product_selling_price_paise = 12000  # ₹120.00
+    product_variable_cost_paise = 4500   # ₹45.00
+    safe_discount_bps = 1000             # 10.00%
+    unsafe_discount_bps = 7500           # 75.00% (₹30.00 < ₹45.00 unit cost -> loss)
+    target_min_margin_bps = 2000         # 20.00%
+    manual_perf_spend_paise = 5000       # ₹50.00 (separate manual performance record)
+    manual_perf_revenue_paise = 9000     # ₹90.00 (separate manual performance record)
+
+    expected_discount_paise = (product_selling_price_paise * safe_discount_bps) // 10_000
+    expected_final_price_paise = product_selling_price_paise - expected_discount_paise  # 10800
+    expected_gross_profit_paise = expected_final_price_paise - product_variable_cost_paise  # 6300
 
     transport = httpx.ASGITransport(app=app)
     # ASGITransport does not run FastAPI's lifespan on its own, so enter it
@@ -142,8 +156,8 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
                         "name": "Live Test Cold Coffee",
                         "description": "Temporary product created by the live test.",
                         "category": "Beverages",
-                        "selling_price_paise": 12000,
-                        "variable_cost_paise": 4500,
+                        "selling_price_paise": product_selling_price_paise,
+                        "variable_cost_paise": product_variable_cost_paise,
                         "is_active": True,
                     },
                 )
@@ -224,8 +238,8 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
                         "engagements": 12,
                         "clicks": 6,
                         "conversions": 1,
-                        "spend_paise": 5000,
-                        "attributed_revenue_paise": 9000,
+                        "spend_paise": manual_perf_spend_paise,
+                        "attributed_revenue_paise": manual_perf_revenue_paise,
                         "data_source": "manual",
                     },
                 )
@@ -243,7 +257,10 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
             assert dashboard["summary"]["record_count"] == 1
             assert dashboard["summary"]["demo_record_count"] == 0
             assert dashboard["summary"]["excluded_demo_count"] == 0
-            assert dashboard["summary"]["total_attributed_revenue_paise"] == 9000
+            assert (
+                dashboard["summary"]["total_attributed_revenue_paise"]
+                == manual_perf_revenue_paise
+            )
 
             # 5b. Live profit-protected offer simulation, unsafe rejection, and safe save
             safe_sim = _data(
@@ -252,13 +269,14 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
                     headers=headers_a,
                     json={
                         "product_id": created_product_id,
-                        "discount_basis_points": 1000,
-                        "target_min_margin_basis_points": 2000,
+                        "discount_basis_points": safe_discount_bps,
+                        "target_min_margin_basis_points": target_min_margin_bps,
                     },
                 )
             )
             assert safe_sim["is_safe_to_save"] is True
-            assert safe_sim["final_price_paise"] == 9000
+            assert safe_sim["final_price_paise"] == expected_final_price_paise
+            assert safe_sim["gross_profit_after_discount_paise"] == expected_gross_profit_paise
 
             unsafe_offer = await client.post(
                 "/api/offers",
@@ -268,8 +286,8 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
                     "campaign_id": created_campaign_id,
                     "product_id": created_product_id,
                     "offer_type": "percentage_discount",
-                    "discount_basis_points": 7500,
-                    "target_min_margin_basis_points": 2000,
+                    "discount_basis_points": unsafe_discount_bps,
+                    "target_min_margin_basis_points": target_min_margin_bps,
                 },
             )
             assert unsafe_offer.status_code == 422
@@ -283,12 +301,13 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
                         "campaign_id": created_campaign_id,
                         "product_id": created_product_id,
                         "offer_type": "percentage_discount",
-                        "discount_basis_points": 1000,
-                        "target_min_margin_basis_points": 2000,
+                        "discount_basis_points": safe_discount_bps,
+                        "target_min_margin_basis_points": target_min_margin_bps,
                     },
                 )
             )
-            assert saved_offer["final_price_paise"] == 9000
+            assert saved_offer["final_price_paise"] == expected_final_price_paise
+            assert saved_offer["gross_profit_paise"] == expected_gross_profit_paise
 
             # 5c. First-party tracking link, public promo page, deduped visit, CTA click vs confirmed redemption
             tracking_link = _data(
@@ -317,6 +336,10 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
             assert promo_page["promo_code"] == "LIVE10"
             assert "variable_cost_paise" not in promo_page
             assert "owner_id" not in promo_page
+            assert promo_page["offer"] is not None
+            assert promo_page["offer"]["final_price_paise"] == expected_final_price_paise
+            assert "cost_snapshot_paise" not in promo_page["offer"]
+            assert "gross_profit_paise" not in promo_page["offer"]
 
             visit_1 = _data(
                 await client.post(
@@ -380,13 +403,13 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
                         "link_id": created_link_id,
                         "product_id": created_product_id,
                         "quantity": 1,
-                        "sale_amount_paise": 9000,
+                        "sale_amount_paise": expected_final_price_paise,
                         "redemption_code": "LIVE10",
                         "notes": "Live test confirmed checkout",
                     },
                 )
             )
-            assert redemption["unit_cost_snapshot_paise"] == 4000
+            assert redemption["unit_cost_snapshot_paise"] == product_variable_cost_paise
 
             post_funnel = _data(
                 await client.get(
@@ -396,8 +419,9 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
                 )
             )
             assert post_funnel["confirmed_redemptions"] == 1
-            assert post_funnel["confirmed_revenue_paise"] == 9000
-            assert post_funnel["confirmed_contribution_paise"] == 5000
+            assert post_funnel["confirmed_revenue_paise"] == expected_final_price_paise
+            assert post_funnel["confirmed_variable_cost_paise"] == product_variable_cost_paise
+            assert post_funnel["confirmed_contribution_paise"] == expected_gross_profit_paise
 
             # 5d. Recommendations persistence
             saved_recs = _data(
@@ -436,7 +460,11 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
                 assert denied_link_del.status_code == 404
                 assert denied_campaign.status_code == 404
         finally:
-            # Best-effort cleanup of only the records this test created.
+            # Best-effort cleanup of only the isolated records this test created.
+            if created_link_id:
+                await client.delete(
+                    f"/api/tracking/links/{created_link_id}", headers=headers_a
+                )
             if created_campaign_id:
                 await client.delete(
                     f"/api/campaigns/{created_campaign_id}", headers=headers_a
