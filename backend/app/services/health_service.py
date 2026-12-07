@@ -23,7 +23,7 @@ async def build_health_payload(settings: Settings) -> HealthPayload:
         service=settings.app_name,
         version=settings.app_version,
         environment=settings.app_env,
-        stage="stage_01",
+        stage="final_mvp",
         python_version=platform.python_version(),
         uptime_seconds=round(time.monotonic() - _START_TIME, 2),
         supabase=SupabaseHealthStatus(

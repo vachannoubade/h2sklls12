@@ -18,9 +18,7 @@ class BusinessService:
         rows = await self._repo.list_for_user(user)
         return [BusinessResponse.model_validate(row) for row in rows]
 
-    async def get_business(
-        self, user: AuthenticatedUser, business_id: UUID
-    ) -> BusinessResponse:
+    async def get_business(self, user: AuthenticatedUser, business_id: UUID) -> BusinessResponse:
         row = await self._repo.get_by_id(user, business_id)
         if not row:
             raise AppError(

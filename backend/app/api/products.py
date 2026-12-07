@@ -33,9 +33,7 @@ async def list_products(
     user: AuthenticatedUser = Depends(get_current_user),
     service: ProductService = Depends(get_product_service),
 ) -> ApiSuccess[list[ProductResponse]]:
-    items = await service.list_products(
-        user=user, business_id=business_id, active_only=active_only
-    )
+    items = await service.list_products(user=user, business_id=business_id, active_only=active_only)
     return ApiSuccess(
         data=items,
         meta=ResponseMeta(request_id=get_request_id(request)),

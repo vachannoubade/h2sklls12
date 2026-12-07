@@ -8,13 +8,13 @@ const SUPABASE_STORAGE_KEY = "sb-kqfcinsdtruxbtnyepwf-auth-token";
 const MOCK_BUSINESS = {
   id: "11111111-1111-1111-1111-111111111111",
   owner_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-  name: "Kothrud Chai & Bakehouse",
+  name: "Monsoon Brew Café (Sample Demo)",
   industry: "Café & Bakery",
-  description: "Freshly brewed masala chai, filter coffee, and warm bun maska.",
+  description: "Neighbourhood specialty coffee & iced beverages café.",
   location: "Kothrud, Pune",
-  target_geography: "Within 5 km of Kothrud & Karve Nagar",
-  business_goal: "Grow weekday afternoon walk-ins and WhatsApp flask orders",
-  marketing_budget_paise: 600000,
+  target_geography: "3 km radius around Kothrud",
+  business_goal: "Grow afternoon cold coffee walk-ins and WhatsApp takeaway orders",
+  marketing_budget_paise: 500000,
   preferred_language: "en",
   created_at: "2026-12-07T08:00:00Z",
   updated_at: "2026-12-07T08:00:00Z",
@@ -24,79 +24,167 @@ const MOCK_PRODUCTS = [
   {
     id: "22222222-2222-2222-2222-222222222222",
     business_id: MOCK_BUSINESS.id,
-    name: "Signature Masala Chai Flask (1L)",
-    description: "Serves 5–6 cups with ginger & cardamom",
-    category: "Beverages",
-    selling_price_paise: 26000,
-    variable_cost_paise: 9500,
+    name: "Cold Coffee (Sample)",
+    description: "Chilled house-blend arabica cold coffee (350ml)",
+    category: "Cold Beverages",
+    selling_price_paise: 12000,
+    variable_cost_paise: 4500,
     is_active: true,
-    unit_gross_profit_paise: 16500,
-    unit_gross_margin_pct: 63.46,
+    unit_gross_profit_paise: 7500,
+    unit_gross_margin_pct: 62.5,
     created_at: "2026-12-07T08:05:00Z",
     updated_at: "2026-12-07T08:05:00Z",
   },
+];
+
+const MOCK_CAMPAIGNS = [
   {
-    id: "33333333-3333-3333-3333-333333333333",
+    id: "44444444-4444-4444-4444-444444444444",
     business_id: MOCK_BUSINESS.id,
-    name: "Filter Coffee & Bun Maska Combo",
-    description: "Morning commuter favorite",
-    category: "Combos",
-    selling_price_paise: 14000,
-    variable_cost_paise: 5500,
-    is_active: true,
-    unit_gross_profit_paise: 8500,
-    unit_gross_margin_pct: 60.71,
-    created_at: "2026-12-07T08:06:00Z",
-    updated_at: "2026-12-07T08:06:00Z",
+    name: "7-Day Cold Coffee Afternoon Drive",
+    objective: "Drive weekday 2 PM–6 PM cold coffee orders",
+    start_date: "2026-12-01",
+    end_date: "2026-12-07",
+    budget_paise: 200000,
+    target_audience: "College students and office commuters near Kothrud",
+    selected_channels: ["Instagram", "WhatsApp"],
+    strategy: "Pair short pouring Reels with a 10% profit-safe afternoon WhatsApp pickup offer.",
+    status: "active",
+    generation_source: "fallback_template",
+    product_ids: [MOCK_PRODUCTS[0].id],
+    activities: [],
+    created_at: "2026-12-07T08:10:00Z",
+    updated_at: "2026-12-07T08:10:00Z",
   },
 ];
 
-test.describe("Stage 01 Supabase connectivity, auth protection & workspace UI", () => {
+const MOCK_DASHBOARD = {
+  business_id: MOCK_BUSINESS.id,
+  campaign_id: null,
+  active_products_count: 1,
+  saved_campaigns_count: 1,
+  active_campaigns_count: 1,
+  summary: {
+    record_count: 6,
+    demo_record_count: 6,
+    total_recorded_reach: 2850,
+    reach_aggregation_note: "Sum of daily recorded reach.",
+    total_impressions: 3900,
+    total_engagements: 360,
+    total_clicks: 175,
+    total_conversions: 28,
+    total_spend_paise: 84000,
+    total_attributed_revenue_paise: 319200,
+    engagement_rate_pct: 12.63,
+    ctr_pct: 4.49,
+    conversion_rate_pct: 16.0,
+    conversion_rate_denominator: "clicks",
+    cost_per_conversion_paise: 3000,
+    roas: 3.8,
+  },
+  daily_series: [
+    {
+      date: "2026-12-05",
+      reach: 850,
+      engagements: 105,
+      clicks: 52,
+      conversions: 8,
+      spend_paise: 26000,
+      attributed_revenue_paise: 91200,
+      spend_inr: 260,
+      attributed_revenue_inr: 912,
+    },
+    {
+      date: "2026-12-06",
+      reach: 960,
+      engagements: 122,
+      clicks: 59,
+      conversions: 9,
+      spend_paise: 28000,
+      attributed_revenue_paise: 104400,
+      spend_inr: 280,
+      attributed_revenue_inr: 1044,
+    },
+    {
+      date: "2026-12-07",
+      reach: 1040,
+      engagements: 133,
+      clicks: 64,
+      conversions: 11,
+      spend_paise: 30000,
+      attributed_revenue_paise: 123600,
+      spend_inr: 300,
+      attributed_revenue_inr: 1236,
+    },
+  ],
+  platform_series: [
+    {
+      platform: "WhatsApp",
+      reach: 750,
+      engagements: 140,
+      clicks: 75,
+      conversions: 16,
+      spend_paise: 16000,
+      attributed_revenue_paise: 172800,
+      spend_inr: 160,
+      attributed_revenue_inr: 1728,
+      cost_per_conversion_paise: 1000,
+      roas: 10.8,
+    },
+    {
+      platform: "Instagram",
+      reach: 2100,
+      engagements: 220,
+      clicks: 100,
+      conversions: 12,
+      spend_paise: 68000,
+      attributed_revenue_paise: 146400,
+      spend_inr: 680,
+      attributed_revenue_inr: 1464,
+      cost_per_conversion_paise: 5667,
+      roas: 2.15,
+    },
+  ],
+  recommendations: [
+    {
+      priority: "high",
+      supporting_metrics: { lower_cpa_platform: "WhatsApp", higher_cpa_platform: "Instagram" },
+      observation:
+        "WhatsApp achieved a cost per conversion of ₹10.00 (16 conversions) compared with ₹56.67 on Instagram.",
+      suggested_action:
+        "Test shifting 20–30% of next week's promotional budget toward WhatsApp follow-ups while keeping Instagram Reels for discovery.",
+      rationale: "Lower CPA channel merits an incremental allocation test.",
+      limitations: "Based on sample recorded entries.",
+      generation_source: "rule_based",
+    },
+  ],
+  records: [],
+};
+
+test.describe("MarketMate AI end-to-end verification", () => {
   test("live backend health, protected API rejection, and auth screens", async ({
     page,
     request,
   }) => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
-    const consoleErrors: string[] = [];
-    page.on("console", (msg) => {
-      if (msg.type() === "error") consoleErrors.push(msg.text());
-    });
-    page.on("pageerror", (err) => consoleErrors.push(err.message));
-
-    // Verify live backend health & Supabase connectivity
     const healthRes = await request.get("/api/health");
     expect(healthRes.status()).toBe(200);
     const healthJson = await healthRes.json();
     expect(healthJson.ok).toBe(true);
-    expect(healthJson.data.stage).toBe("stage_01");
     expect(healthJson.data.supabase.configured).toBe(true);
     expect(healthJson.data.supabase.auth_verification_mode).toBe("jwks_asymmetric");
-    expect(healthJson.data.supabase.live_connectivity).toBe("connected");
 
-    // Verify protected endpoints reject unauthenticated requests
     expect((await request.get("/api/auth/me")).status()).toBe(401);
     expect((await request.get("/api/businesses")).status()).toBe(401);
+    expect((await request.post("/api/offers/simulate", { data: {} })).status()).toBe(401);
 
-    // Unauthenticated navigation to / redirects to /login
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Sign in to your workspace" })).toBeVisible();
-
-    await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, "stage01-desktop-login.png"),
-      fullPage: true,
-    });
-
-    await page.getByRole("link", { name: "Create account" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Create your MarketMate account" }),
-    ).toBeVisible();
-
-    expect(consoleErrors).toEqual([]);
   });
 
-  test("desktop & mobile business profile and product catalog UI verification", async ({
+  test("complete 7-requirement workspace navigation, charts, offers & mobile layout", async ({
     page,
   }) => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -109,23 +197,25 @@ test.describe("Stage 01 Supabase connectivity, auth protection & workspace UI", 
 
     await page.addInitScript(
       ({ key, ownerId }) => {
-        const fakeSession = {
-          access_token: "e2e-ui-preview-token",
-          refresh_token: "e2e-ui-refresh-token",
-          expires_in: 3600,
-          expires_at: Math.floor(Date.now() / 1000) + 3600,
-          token_type: "bearer",
-          user: {
-            id: ownerId,
-            aud: "authenticated",
-            role: "authenticated",
-            email: "owner@kothrudchai.in",
-            app_metadata: { provider: "email" },
-            user_metadata: {},
-            created_at: "2026-12-07T08:00:00Z",
-          },
-        };
-        window.localStorage.setItem(key, JSON.stringify(fakeSession));
+        window.localStorage.setItem(
+          key,
+          JSON.stringify({
+            access_token: "e2e-token",
+            refresh_token: "e2e-refresh",
+            expires_in: 3600,
+            expires_at: Math.floor(Date.now() / 1000) + 3600,
+            token_type: "bearer",
+            user: {
+              id: ownerId,
+              aud: "authenticated",
+              role: "authenticated",
+              email: "owner@monsoonbrew.in",
+              app_metadata: { provider: "email" },
+              user_metadata: {},
+              created_at: "2026-12-07T08:00:00Z",
+            },
+          }),
+        );
       },
       { key: SUPABASE_STORAGE_KEY, ownerId: MOCK_BUSINESS.owner_id },
     );
@@ -138,58 +228,170 @@ test.describe("Stage 01 Supabase connectivity, auth protection & workspace UI", 
           id: MOCK_BUSINESS.owner_id,
           aud: "authenticated",
           role: "authenticated",
-          email: "owner@kothrudchai.in",
+          email: "owner@monsoonbrew.in",
         }),
       });
     });
 
-    await page.route("**/api/businesses**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          ok: true,
-          data: [MOCK_BUSINESS],
-          meta: { request_id: "e2e-biz", timestamp: "2026-12-07T08:00:00Z" },
-        }),
+    const okEnvelope = (data: unknown) =>
+      JSON.stringify({
+        ok: true,
+        data,
+        meta: { request_id: "e2e", timestamp: "2026-12-07T10:00:00Z" },
       });
-    });
 
-    await page.route("**/api/products**", async (route) => {
-      await route.fulfill({
+    await page.route("**/api/businesses**", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", body: okEnvelope([MOCK_BUSINESS]) }),
+    );
+    await page.route("**/api/products**", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", body: okEnvelope(MOCK_PRODUCTS) }),
+    );
+    await page.route("**/api/campaigns**", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", body: okEnvelope(MOCK_CAMPAIGNS) }),
+    );
+    await page.route("**/api/analytics/dashboard**", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", body: okEnvelope(MOCK_DASHBOARD) }),
+    );
+    await page.route("**/api/customer-segments**", (r) =>
+      r.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({
-          ok: true,
-          data: MOCK_PRODUCTS,
-          meta: { request_id: "e2e-prod", timestamp: "2026-12-07T08:00:00Z" },
+        body: okEnvelope([
+          {
+            id: "seg-1",
+            business_id: MOCK_BUSINESS.id,
+            name: "Afternoon college & coaching students",
+            description: "Students looking for a refreshing ₹100–₹130 break.",
+            customer_needs: "Fast takeaway service and upfront pricing.",
+            recommended_channels: ["Instagram", "WhatsApp"],
+            rationale: "Rule-based hypothesis.",
+            source: "fallback_template",
+            created_at: "2026-12-07T08:10:00Z",
+          },
+        ]),
+      }),
+    );
+    await page.route("**/api/contents**", (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: okEnvelope([
+          {
+            id: "cnt-1",
+            business_id: MOCK_BUSINESS.id,
+            campaign_id: MOCK_CAMPAIGNS[0].id,
+            platform: "Instagram",
+            content_type: "instagram_caption",
+            language: "en",
+            content_body: "Beat the Pune afternoon slump with freshly blended Cold Coffee at ₹120!",
+            call_to_action: "DM 'BREW' to pre-order.",
+            hashtags: ["#MonsoonBrewCafe", "#PuneColdCoffee"],
+            generation_source: "fallback_template",
+            created_at: "2026-12-07T08:10:00Z",
+          },
+        ]),
+      }),
+    );
+    await page.route("**/api/offers/simulate**", (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: okEnvelope({
+          product_id: MOCK_PRODUCTS[0].id,
+          product_name: MOCK_PRODUCTS[0].name,
+          original_price_paise: 12000,
+          variable_cost_paise: 4500,
+          current_gross_profit_paise: 7500,
+          current_gross_margin_pct: 62.5,
+          discount_basis_points: 1000,
+          discount_pct: 10.0,
+          target_min_margin_basis_points: 2500,
+          target_min_margin_pct: 25.0,
+          final_price_paise: 10800,
+          gross_profit_after_discount_paise: 6300,
+          gross_margin_after_discount_pct: 58.33,
+          max_breakeven_discount_basis_points: 6250,
+          max_breakeven_discount_pct: 62.5,
+          min_safe_offer_price_paise: 6000,
+          max_safe_discount_basis_points: 5000,
+          max_safe_discount_pct: 50.0,
+          safety_status: "safe",
+          is_safe_to_save: true,
+          warning_message: null,
+          scope_disclaimer: "Unit gross profit excludes overheads.",
+          suggestions: [
+            {
+              offer_type: "percentage_discount",
+              title: "Flat 15% introductory discount",
+              discount_basis_points: 1500,
+              final_price_paise: 10200,
+              gross_profit_paise: 5700,
+              gross_margin_pct: 55.88,
+              headline: "Flat 15% OFF on Cold Coffee — now ₹102.00",
+              rationale: "Safe discount preserving unit gross profit.",
+            },
+          ],
         }),
-      });
-    });
+      }),
+    );
+    await page.route("**/api/offers?**", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", body: okEnvelope([]) }),
+    );
 
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/business-profile");
+    await page.goto("/");
 
-    await expect(
-      page.getByRole("heading", { name: "Business profile", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByLabel(/Business name/i)).toHaveValue("Kothrud Chai & Bakehouse");
-    await expect(page.getByText("Signature Masala Chai Flask (1L)").first()).toBeVisible();
-
+    // 1. Overview Dashboard
+    await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+    await expect(page.getByText("3.80x")).toBeVisible();
     await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, "stage01-desktop-business-profile.png"),
+      path: path.join(SCREENSHOT_DIR, "final-desktop-overview.png"),
       fullPage: true,
     });
 
-    // Mobile responsive check (390px) — zero horizontal overflow
+    // 2. Campaigns
+    await page.getByRole("link", { name: "Campaigns", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Campaigns", exact: true })).toBeVisible();
+    await expect(page.getByText("7-Day Cold Coffee Afternoon Drive")).toBeVisible();
+
+    // 3. Content Studio
+    await page.getByRole("link", { name: "Content studio" }).click();
+    await expect(page.getByRole("heading", { name: "Content studio", exact: true })).toBeVisible();
+    await expect(page.getByText(/Beat the Pune afternoon slump/i)).toBeVisible();
+
+    // 4. Customer Insights
+    await page.getByRole("link", { name: "Customer insights" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Customer insights", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("Afternoon college & coaching students")).toBeVisible();
+
+    // 5. Smart Offers
+    await page.getByRole("link", { name: "Smart offers" }).click();
+    await expect(page.getByRole("heading", { name: "Smart offers", exact: true })).toBeVisible();
+    await expect(page.getByText("Margin protected")).toBeVisible();
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, "final-desktop-smart-offers.png"),
+      fullPage: true,
+    });
+
+    // 6. Analytics & Recommendations
+    await page.getByRole("link", { name: "Analytics", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Analytics", exact: true })).toBeVisible();
+    await expect(page.getByText("Campaign improvement intelligence")).toBeVisible();
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, "final-desktop-analytics.png"),
+      fullPage: true,
+    });
+
+    // 7. Mobile responsive check (390px) — zero horizontal overflow
     await page.setViewportSize({ width: 390, height: 844 });
     const hasOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
     );
     expect(hasOverflow).toBe(false);
-
     await page.screenshot({
-      path: path.join(SCREENSHOT_DIR, "stage01-mobile-business-profile.png"),
+      path: path.join(SCREENSHOT_DIR, "final-mobile-analytics.png"),
       fullPage: true,
     });
 

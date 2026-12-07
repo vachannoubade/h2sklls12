@@ -22,9 +22,7 @@ class BusinessRepository:
         )
         return list(rows or [])
 
-    async def get_by_id(
-        self, user: AuthenticatedUser, business_id: UUID
-    ) -> dict[str, Any] | None:
+    async def get_by_id(self, user: AuthenticatedUser, business_id: UUID) -> dict[str, Any] | None:
         rows = await self._db.request_as_user(
             user=user,
             method="GET",
@@ -39,9 +37,7 @@ class BusinessRepository:
         items = list(rows or [])
         return items[0] if items else None
 
-    async def create(
-        self, user: AuthenticatedUser, record: dict[str, Any]
-    ) -> dict[str, Any]:
+    async def create(self, user: AuthenticatedUser, record: dict[str, Any]) -> dict[str, Any]:
         payload = {**record, "owner_id": user.user_id}
         rows = await self._db.request_as_user(
             user=user,

@@ -1,40 +1,31 @@
 # MarketMate AI — Project State
 
-**Current Stage**: Stage 01 — Supabase Configuration, Authentication, Business Onboarding & Product Catalog CRUD
-**Stage Status**: PASS (Supabase live API & ES256 JWKS connected; SQL migrations `0001` & `0002` reviewed and ready for one-click execution in Supabase SQL Editor)
+**Current Stage**: Final MVP Delivery (All Stages 00–06 Consolidated)
+**Application Status**: Seven compulsory features implemented. Live workspace demo blocked.
 **Last Updated**: 2026-12-07
 
-## Implemented Functionality (Stages 00–01)
-- **Live Supabase Configuration**:
-  - Dedicated project `kqfcinsdtruxbtnyepwf` (`https://kqfcinsdtruxbtnyepwf.supabase.co`) configured in untracked `backend/.env` and `frontend/.env` using only the publishable key.
-  - Verified live `/auth/v1/health` (`connected`) and `/auth/v1/.well-known/jwks.json` (`ES256` P-256 asymmetric JWT signing key `kid: 4d110e7e-90e7-4164-beaa-b19ec3c2e8ee`).
-  - Cached `PyJWKClient` in `SupabaseTokenVerifier` (`backend/app/auth/verifier.py`) for sub-millisecond asymmetric ES256 token verification without exposing or requiring a JWT secret.
-  - `GET /api/health` now also probes PostgREST `schema_ready` (`true` once migrations run, `false` when `PGRST205` indicates migrations are pending).
-- **Database Migrations & Verification SQL (`supabase/`)**:
-  - Reviewed `supabase/migrations/0001_initial_schema.sql` (all 10 tables, UUID PKs, integer paise, composite same-business FKs, `updated_at` triggers).
-  - Reviewed and enhanced `supabase/migrations/0002_rls_and_grants.sql` (all 10 tables RLS enabled, 40 ownership policies, `anon` revoked, `authenticated` granted, plus `NOTIFY pgrst, 'reload schema';`).
-  - Added `supabase/verify_stage01_schema.sql` to verify all 10 tables, RLS flags, 40 policies, and grants in the Supabase SQL Editor.
-- **Backend Business & Product CRUD (`backend/app/`)**:
-  - `GET/POST /api/businesses`, `GET/PUT /api/businesses/{business_id}` with strict Pydantic validation (`extra="forbid"`, `StrictInt` paise, `owner_id` derived exclusively from verified JWT).
-  - `GET/POST /api/products`, `PUT/DELETE /api/products/{product_id}` forwarding user Bearer token to Supabase PostgREST for RLS enforcement and computing `unit_gross_profit_paise` and `unit_gross_margin_pct` deterministically in Python.
-- **Frontend Auth, Onboarding & Product Catalog (`frontend/src/`)**:
-  - `ProtectedRoute`, `AuthContext` (sign-in, sign-up, logout, session persistence, expired-session handling, resend verification email).
-  - `BusinessContext` + live workspace switcher in `AppShell`, live workspace overview summary in `OverviewPage`, and full `BusinessProfilePage` (`BusinessProfileForm` + responsive desktop/mobile `ProductCatalogSection` with deterministic string-to-paise parsing `parseInrToPaise`).
+## Implemented Modules (7/7 Requirements)
+1. **Authentication, Business Onboarding & Product Catalog (`BusinessProfilePage.tsx`, `/api/businesses`, `/api/products`)**:
+   - Supabase Email/Password Auth (`kqfcinsdtruxbtnyepwf`), asymmetric `ES256` JWKS verification (`SupabaseTokenVerifier`), protected routes, workspace switcher, and strict integer-paise product pricing & unit margin calculation.
+2. **AI & Fallback Campaign Planner (`CampaignsPage.tsx`, `backend/app/ai/generator.py`, `/api/campaigns/*`)**:
+   - Single-request structured Gemini free-tier (`gemini-2.5-flash`) adapter with bounded timeout, 1 transient retry, Pydantic schema validation, and automatic deterministic multilingual fallback (`en`, `hi`, `mr`), plus compensating rollback on partial save failure.
+3. **Customer Insights (`CustomerInsightsPage.tsx`, `/api/customer-segments`)**:
+   - Displays hypothesized audience groups with needs, channels, and targeting rationale, explicitly labelled as `ai_inferred` or `fallback_template` hypotheses (never fake census research).
+4. **Content Studio (`ContentStudioPage.tsx`, `/api/contents/*`)**:
+   - Generates, regenerates, copies, and saves Instagram captions, short Reel hooks, and WhatsApp promotional messages in English, Hindi, and Marathi.
+5. **Profit Protection & Smart Offers (`SmartOffersPage.tsx`, `backend/app/domain/offers.py`, `/api/offers/*`)**:
+   - Interactive discount & target-margin floor sliders powered by Python `Decimal` & integer paise, conservative rounding, break-even and margin-preserving discount caps, 3 deterministic offer suggestions, and server-side rejection of loss-making/unsafe offers.
+6. **Python Analytics, Recharts Graphs & Improvement Intelligence (`AnalyticsPage.tsx`, `OverviewPage.tsx`, `backend/app/analytics/engine.py`, `/api/analytics/*`, `/api/performance`)**:
+   - Manual daily performance logging & editing, safe zero-denominator KPIs (Reach, Engagements, CTR, Click-to-Conversion Rate, CPA, ROAS), 3 responsive Recharts charts, and deterministic improvement recommendations separating observed facts from suggested experiments.
+7. **Confirmation-Gated Sample Café Demo Workspace (`POST /api/demo/seed-sample-cafe`)**:
+   - Optional 1-click sample workspace (`Monsoon Brew Café (Sample Demo)` with Cold Coffee ₹120/₹45, 7-day ₹2,000 campaign, 10% safe offer, and 14 `data_source="demo"` records) that never overwrites existing user records.
 
-## Verified Results
-- Backend Ruff lint: PASS (`All checks passed!`)
-- Backend Pytest: PASS (13/13 tests, including ES256 asymmetric JWT verification, CRUD, paise validation, cross-user RLS isolation, and `SCHEMA_MIGRATION_REQUIRED` handling)
-- Frontend TypeScript (`tsc -b --noEmit`): PASS
-- Frontend ESLint: PASS (0 errors, 0 warnings)
-- Frontend Vitest: PASS (3/3 tests)
-- Frontend Production Build: PASS (`dist/assets/index-*.js` 601.68 kB, 0 secret leaks)
-- Playwright E2E Smoke & Responsive UI Verification: PASS (2/2 tests — live `/api/health` connected to Supabase, `401` protected API checks, auth redirect, desktop & mobile Business Profile + Product Catalog rendering with zero horizontal overflow and zero console errors)
+## Final delivery check, 7 December 2026
 
-## Action Required Before Live Persistence Demo (No Supabase MCP Installed)
-- Because no Supabase MCP server/admin database credential is present in this environment (and publishable keys rightly cannot execute DDL), execute `supabase/migrations/0001_initial_schema.sql` followed by `supabase/migrations/0002_rls_and_grants.sql` in the Supabase SQL Editor (`https://supabase.com/dashboard/project/kqfcinsdtruxbtnyepwf/sql/new`), then run `supabase/verify_stage01_schema.sql`.
-- Optional hackathon demo tip: Supabase project `kqfcinsdtruxbtnyepwf` currently has `mailer_autoconfirm: false` (email confirmation required on sign-up). Either confirm new users via inbox / Dashboard → Authentication → Users, or toggle "Confirm email" off in Authentication → Providers → Email for instant demo sign-ups.
+Standalone Uvicorn serves the production bundle at http://127.0.0.1:8000/. The JavaScript and CSS returned HTTP 200 with lengths matching the build files. GET /api/health returned a production payload with degraded status.
 
-## Exact Next-Stage Scope (Stage 02 — 45 min)
-1. Configure server-side `GEMINI_API_KEY` (free-tier `gemini-2.5-flash`) with deterministic fallback templates when unavailable/rate-limited.
-2. Implement Customer Segmentation (`customer_segments`, explicitly marked `ai_inferred` / `fallback_template` / `user_provided`), Campaign Generation (`campaigns`, `campaign_products`, `campaign_activities`), and Content Studio (`generated_contents` in English, Hindi, and Marathi).
-3. Build `Customer insights`, `Campaigns`, and `Content studio` UI modules wired to persistent business & product context.
+The completed Playwright run recorded a pass with zero failed tests. The browser checked the sign-in UI and displayed content, campaigns, segments, offers, analytics and improvement recommendations using intercepted workspace API responses. Live business creation and authenticated workflows remain unverified.
+
+A direct Supabase REST query returned HTTP 404 PGRST205 for public.businesses. The backend connectivity probe separately reported unreachable. The Supabase management connector failed to connect. The sample seed is labelled Monsoon Brew Café (Sample Demo). A working live account with seeded data could not be confirmed.
+
+Gemini reported fallback_only because the backend has no configured Gemini key. Live generation remains unavailable.

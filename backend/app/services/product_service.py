@@ -20,9 +20,7 @@ class ProductService:
         self._products = product_repo
         self._businesses = business_repo
 
-    async def _require_owned_business(
-        self, user: AuthenticatedUser, business_id: UUID
-    ) -> None:
+    async def _require_owned_business(self, user: AuthenticatedUser, business_id: UUID) -> None:
         business = await self._businesses.get_by_id(user, business_id)
         if not business:
             raise AppError(

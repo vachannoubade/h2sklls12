@@ -1,17 +1,18 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
-import { NAV_ITEMS } from "@/app/navigation";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
 import { BusinessProvider } from "@/features/business/BusinessContext";
+import { AnalyticsPage } from "@/pages/AnalyticsPage";
 import { BusinessProfilePage } from "@/pages/BusinessProfilePage";
+import { CampaignsPage } from "@/pages/CampaignsPage";
+import { ContentStudioPage } from "@/pages/ContentStudioPage";
+import { CustomerInsightsPage } from "@/pages/CustomerInsightsPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { OverviewPage } from "@/pages/OverviewPage";
-import { PendingModulePage } from "@/pages/PendingModulePage";
 import { RegisterPage } from "@/pages/RegisterPage";
 import { SettingsPage } from "@/pages/SettingsPage";
-
-const pendingRoutes = NAV_ITEMS.filter((item) => !item.implemented);
+import { SmartOffersPage } from "@/pages/SmartOffersPage";
 
 export function App() {
   return (
@@ -30,22 +31,12 @@ export function App() {
             >
               <Route path="/" element={<OverviewPage />} />
               <Route path="/business-profile" element={<BusinessProfilePage />} />
+              <Route path="/campaigns" element={<CampaignsPage />} />
+              <Route path="/content-studio" element={<ContentStudioPage />} />
+              <Route path="/customer-insights" element={<CustomerInsightsPage />} />
+              <Route path="/smart-offers" element={<SmartOffersPage />} />
+              <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
-              {pendingRoutes.map((item) => (
-                <Route
-                  key={item.path}
-                  path={item.path}
-                  element={
-                    <PendingModulePage
-                      title={item.label}
-                      plannedStage={item.plannedStage ?? "Upcoming stage"}
-                      description={
-                        item.description ?? "This module is scheduled for an upcoming stage."
-                      }
-                    />
-                  }
-                />
-              ))}
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

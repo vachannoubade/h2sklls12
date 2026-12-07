@@ -56,11 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         candidate = (FRONTEND_DIST / full_path).resolve()
         dist_root = FRONTEND_DIST.resolve()
-        if (
-            full_path
-            and candidate.is_file()
-            and dist_root in candidate.parents
-        ):
+        if full_path and candidate.is_file() and dist_root in candidate.parents:
             return FileResponse(candidate)
 
         return FileResponse(index_file)
