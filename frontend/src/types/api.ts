@@ -445,6 +445,7 @@ export interface RecommendationItem {
   observation: string;
   suggested_action: string;
   rationale: string;
+  success_metric?: string;
   limitations: string;
   generation_source: "ai_generated" | "rule_based" | "fallback_template";
   created_at?: string | null;

@@ -137,6 +137,7 @@ class RecommendationItem(BaseModel):
     observation: str
     suggested_action: str
     rationale: str
+    success_metric: str = ""
     limitations: str
     generation_source: Literal["ai_generated", "rule_based", "fallback_template"]
     created_at: datetime | None = None

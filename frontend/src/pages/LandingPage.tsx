@@ -12,7 +12,21 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { Button } from "@/components/ui/Button";
-import { useAuth } from "@/features/auth/AuthContext";
+
+function hasStoredSupabaseSession(): boolean {
+  try {
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith("sb-") && key.endsWith("-auth-token")) {
+        const raw = window.localStorage.getItem(key);
+        if (raw && raw.includes("access_token")) return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
 
 const CAPABILITIES = [
   {
@@ -53,7 +67,7 @@ const CAPABILITIES = [
 ];
 
 export function LandingPage() {
-  const { user } = useAuth();
+  const user = hasStoredSupabaseSession();
 
   return (
     <div className="min-h-screen bg-[#F8F9FB] text-[#171717]">

@@ -736,7 +736,13 @@ export function AnalyticsPage() {
                   <strong>Rationale: </strong>
                   {rec.rationale}
                 </p>
-                <p className="text-[11px] text-[#737373]">Note: {rec.limitations}</p>
+                {rec.success_metric && (
+                  <p className="text-[#171717]">
+                    <strong>Success metric: </strong>
+                    {rec.success_metric}
+                  </p>
+                )}
+                <p className="text-[11px] text-[#595959]">Note: {rec.limitations}</p>
               </article>
             ))}
           </div>

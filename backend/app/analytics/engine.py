@@ -255,6 +255,7 @@ def build_deterministic_recommendations(
                     "for at least 3 days after running your posts or WhatsApp broadcasts."
                 ),
                 rationale="Improvement intelligence requires actual measured campaign outcomes rather than estimates.",
+                success_metric="Log at least 3 daily campaign records across active channels.",
                 limitations=LIMITATIONS_NOTE,
                 generation_source="rule_based",
             )
@@ -278,6 +279,7 @@ def build_deterministic_recommendations(
                     "Collect 3 to 5 daily records before making large budget shifts across channels."
                 ),
                 rationale="Small sample sizes can fluctuate sharply from a single order or post.",
+                success_metric="Reach at least 3 daily records and 100 cumulative reach before shifting spend.",
                 limitations=LIMITATIONS_NOTE,
                 generation_source="rule_based",
             )
@@ -303,6 +305,7 @@ def build_deterministic_recommendations(
                     "in captions, and using a direct reply-to-order WhatsApp call to action."
                 ),
                 rationale="Spending without conversions indicates either audience mismatch or friction at the inquiry step.",
+                success_metric="Achieve at least 1 confirmed conversion within the next ₹500 of ad spend.",
                 limitations=LIMITATIONS_NOTE,
                 generation_source="rule_based",
             )
@@ -333,6 +336,7 @@ def build_deterministic_recommendations(
                     "on customer inquiries."
                 ),
                 rationale="High click interest paired with low conversion points to pricing hesitation or checkout/reply friction.",
+                success_metric="Lift click-to-conversion rate above 3.5% over the next 3 logged days.",
                 limitations=LIMITATIONS_NOTE,
                 generation_source="rule_based",
             )
@@ -378,6 +382,7 @@ def build_deterministic_recommendations(
                         f"toward {best.platform} while tracking whether cost per conversion holds steady."
                     ),
                     rationale="Reallocating incremental budget toward the lower-CPA channel tests efficiency gains without cutting discovery completely.",
+                    success_metric=f"Keep {best.platform} cost per conversion within 15% of {format_inr_from_paise(best_cpa)} after reallocation.",
                     limitations=LIMITATIONS_NOTE,
                     generation_source="rule_based",
                 )
@@ -404,6 +409,7 @@ def build_deterministic_recommendations(
                     "15–20% budget increase while verifying gross profit after variable product costs."
                 ),
                 rationale="Positive ROAS above 2.0x suggests promising top-line return, though unit variable costs must still be deducted.",
+                success_metric="Maintain ROAS >= 2.0x and positive net contribution profit after scaling spend.",
                 limitations=LIMITATIONS_NOTE,
                 generation_source="rule_based",
             )
@@ -428,6 +434,7 @@ def build_deterministic_recommendations(
                     "over the next 3 days to lift click-through and inquiry rates."
                 ),
                 rationale="Structured A/B message testing identifies which local angle converts best.",
+                success_metric="Compare click-to-conversion rate across both hooks over 3 consecutive days.",
                 limitations=LIMITATIONS_NOTE,
                 generation_source="rule_based",
             )

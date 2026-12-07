@@ -18,9 +18,14 @@ _PUBLIC_MAX_BODY_BYTES = 65_536
 
 
 def _extract_client_key(request: Request) -> str:
-    """Derive a privacy-preserving rate-limit key without persisting raw client IPs."""
-    forwarded = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-    host = forwarded or (request.client.host if request.client else "unknown")
+    """Derive a privacy-preserving rate-limit key without persisting raw client IPs.
+
+    Uses the rightmost proxy-appended X-Forwarded-For hop combined with the direct
+    peer host so spoofed leftmost X-Forwarded-For headers cannot bypass rate limits.
+    """
+    xff_parts = [p.strip() for p in request.headers.get("X-Forwarded-For", "").split(",") if p.strip()]
+    peer_host = request.client.host if request.client else "unknown"
+    effective_host = f"{peer_host}:{xff_parts[-1]}" if xff_parts else peer_host
     # Incorporate a short hash of the bearer token (when present) so distinct signed-in
     # users sharing a corporate/college NAT IP receive independent buckets.
     auth = request.headers.get("Authorization", "")
@@ -29,7 +34,7 @@ def _extract_client_key(request: Request) -> str:
         if auth.lower().startswith("bearer ") and len(auth) > 20
         else "anon"
     )
-    raw = f"{host}:{auth_digest}"
+    raw = f"{effective_host}:{auth_digest}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
 
 

@@ -51,6 +51,7 @@ class _AIRawRecommendation(BaseModel):
     observation: str = Field(min_length=10, max_length=600)
     suggested_action: str = Field(min_length=10, max_length=600)
     rationale: str = Field(min_length=10, max_length=600)
+    success_metric: str = Field(default="", max_length=300)
     limitations: str = Field(min_length=5, max_length=400)
 
 
@@ -366,7 +367,8 @@ class MarketingIntelligenceGenerator:
             "2. Separate observed facts (observation) from testable next-step experiments (suggested_action).\n"
             "3. If record_count < 3, explicitly note the small sample limitation and do not use priority 'high'.\n"
             "Return ONLY a JSON object with key 'recommendations': an array of 2 to 3 objects matching:\n"
-            "{priority ('high'|'medium'|'info'), observation (string), suggested_action (string), rationale (string), limitations (string)}."
+            "{priority ('high'|'medium'|'info'), observation (string), suggested_action (string), "
+            "rationale (string), success_metric (string, specific measurable target), limitations (string)}."
         )
 
         deadline = time.monotonic() + float(self._settings.ai_overall_timeout_seconds)
@@ -412,6 +414,10 @@ class MarketingIntelligenceGenerator:
                     observation=rec.observation.strip(),
                     suggested_action=rec.suggested_action.strip(),
                     rationale=rec.rationale.strip(),
+                    success_metric=(
+                        rec.success_metric.strip()
+                        or "Track click-to-conversion rate and net contribution profit over the next 3 days."
+                    ),
                     limitations=limitations,
                     generation_source="ai_generated",
                 )

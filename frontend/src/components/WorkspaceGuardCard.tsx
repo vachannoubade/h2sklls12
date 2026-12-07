@@ -17,12 +17,9 @@ export function WorkspaceGuardCard({ moduleName }: { moduleName: string }) {
           <div className="space-y-2 text-sm">
             <h2 className="font-semibold">Supabase SQL migrations required</h2>
             <p className="text-xs leading-5">
-              Execute <code className="font-mono">supabase/migrations/0001_initial_schema.sql</code>,{" "}
-              <code className="font-mono">0002_rls_and_grants.sql</code> and{" "}
-              <code className="font-mono">0003_atomic_campaign_bundle.sql</code> in the Supabase SQL
-              Editor for project{" "}
-              <code className="font-mono font-semibold">kqfcinsdtruxbtnyepwf</code> to unlock{" "}
-              {moduleName}.
+              Execute <code className="font-mono">supabase/apply_all_migrations.sql</code> (migrations{" "}
+              <code className="font-mono">0001</code>–<code className="font-mono">0004</code>) in
+              the Supabase SQL Editor for your configured project to unlock {moduleName}.
             </p>
             <div className="pt-1">
               <Button

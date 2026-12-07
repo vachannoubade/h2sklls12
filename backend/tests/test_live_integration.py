@@ -86,9 +86,13 @@ async def test_live_supabase_auth_rls_campaign_bundle_and_analytics() -> None:
 
     async with httpx.AsyncClient(timeout=30.0) as auth_http:
         token_a, user_a = await _sign_in(auth_http, base_url, api_key, EMAIL, PASSWORD)
-        token_b: str | None = None
-        if EMAIL_B and PASSWORD_B:
-            token_b, _ = await _sign_in(auth_http, base_url, api_key, EMAIL_B, PASSWORD_B)
+        if not (EMAIL_B and PASSWORD_B):
+            pytest.fail(
+                "Release-gate live integration test requires Account B credentials "
+                "(MARKETMATE_TEST_EMAIL_B and MARKETMATE_TEST_PASSWORD_B) to prove "
+                "cross-user RLS isolation; refusing to silently skip cross-user assertions."
+            )
+        token_b, _ = await _sign_in(auth_http, base_url, api_key, EMAIL_B, PASSWORD_B)
 
     app = create_app(settings)
     headers_a = {"Authorization": f"Bearer {token_a}"}

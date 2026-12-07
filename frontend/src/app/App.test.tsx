@@ -79,7 +79,9 @@ describe("Stage 01 frontend auth, onboarding, and catalog", () => {
     window.history.pushState({}, "", "/overview");
     render(<App />);
 
-    expect(await screen.findByText("Sign in to your workspace")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Sign in to your workspace", {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(

@@ -1,19 +1,11 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { AlertTriangle, ArrowRight, Info, ShieldCheck } from "lucide-react";
 import { AccessibleChartTable } from "@/components/AccessibleChartTable";
 import { BrandMark } from "@/components/BrandMark";
 import { QrCodeCard } from "@/components/QrCodeCard";
+
+const DemoAnalyticsChart = lazy(() => import("@/components/DemoAnalyticsChart"));
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -582,29 +574,15 @@ export function PublicDemoPage() {
               </div>
 
               <div className="h-60 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={demo.analytics.platform_series}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                    <XAxis dataKey="platform" tick={{ fontSize: 11, fill: "#595959" }} />
-                    <YAxis tick={{ fontSize: 11, fill: "#595959" }} />
-                    <Tooltip />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar
-                      dataKey="spend_inr"
-                      name="Ad Spend (₹)"
-                      fill="#737373"
-                      radius={[4, 4, 0, 0]}
-                      isAnimationActive={false}
-                    />
-                    <Bar
-                      dataKey="attributed_revenue_inr"
-                      name="Attributed Revenue (₹)"
-                      fill="#166534"
-                      radius={[4, 4, 0, 0]}
-                      isAnimationActive={false}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
+                <Suspense
+                  fallback={
+                    <div className="flex h-full items-center justify-center rounded-md border border-[#E5E7EB] bg-[#F8F9FB] text-xs text-[#595959]">
+                      Loading chart…
+                    </div>
+                  }
+                >
+                  <DemoAnalyticsChart data={demo.analytics.platform_series} />
+                </Suspense>
               </div>
 
               <AccessibleChartTable
@@ -640,6 +618,11 @@ export function PublicDemoPage() {
                     <p className="text-[#166534]">
                       <strong>Suggested experiment:</strong> {rec.suggested_action}
                     </p>
+                    {rec.success_metric && (
+                      <p className="text-[#171717]">
+                        <strong>Success metric:</strong> {rec.success_metric}
+                      </p>
+                    )}
                     <p className="text-[11px] text-[#595959]">{rec.limitations}</p>
                   </article>
                 ))}

@@ -103,7 +103,33 @@ test.describe("Live public experience & WCAG 2.1 AA accessibility verification",
     ).toBeVisible();
     await assertNoSeriousA11yViolations(page, "RegisterPage (desktop)");
 
-    // 5. Mobile responsive audit (390px) — zero horizontal overflow + axe-core AA
+    // 5. Keyboard-only navigation & focus check on Landing Page
+    await page.goto("/");
+    await page.keyboard.press("Tab");
+    const focusedText = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+    expect(focusedText).toContain("Skip to main content");
+    await page.keyboard.press("Enter");
+
+    // 6. Tablet responsive audit (768x1024) — zero horizontal overflow + axe-core AA
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto("/");
+    const tabletLandingOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(tabletLandingOverflow).toBe(false);
+    await assertNoSeriousA11yViolations(page, "LandingPage (tablet)");
+
+    await page.goto("/demo");
+    await expect(
+      page.getByRole("heading", { name: /Interactive MarketMate AI Demo/i }),
+    ).toBeVisible();
+    const tabletDemoOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(tabletDemoOverflow).toBe(false);
+    await assertNoSeriousA11yViolations(page, "PublicDemoPage (tablet)");
+
+    // 7. Mobile responsive audit (390px) — zero horizontal overflow + axe-core AA
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     const landingOverflow = await page.evaluate(
