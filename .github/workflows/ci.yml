@@ -5,6 +5,7 @@ on:
     branches: [main, stage-07-hardening, competition-hardening]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
